@@ -101,6 +101,9 @@ extension SyntaxEditorView {
     func configureScrollView() {
         updateEditorBackgroundColor()
         alwaysBounceVertical = true
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        focusEffect = nil
+        #endif
         #if !os(visionOS)
         keyboardDismissMode = .interactive
         #endif

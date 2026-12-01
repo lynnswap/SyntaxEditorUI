@@ -67,6 +67,34 @@ extension SyntaxEditorUITests {
         #expect(editorView.keyboardType == .default)
     }
 
+    #if os(iOS) && !targetEnvironment(macCatalyst)
+    @Test("The editing surface can take keyboard focus and resolve ancestor key commands")
+    @MainActor
+    func syntaxEditorViewIOSOffersAFocusItemForAncestorKeyCommands() throws {
+        let editor = SyntaxEditorView(testContext: SyntaxEditorTestContext(text: ""))
+        let controller = SaveCommandViewController()
+        controller.view.addSubview(editor)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        editor.frame = controller.view.bounds
+
+        try #require(editor.becomeFirstResponder())
+        editor.insertText("x")
+
+        let items = controller.view.focusItems(in: controller.view.bounds)
+        let candidate = try #require(items.first(where: \.canBecomeFocused) as? SyntaxEditorView)
+        #expect(editor.focusEffect == nil)
+        let command = controller.saveCommand
+        let action = try #require(command.action)
+        #expect(candidate.target(forAction: action, withSender: command) as? UIViewController === controller)
+
+        editor.isEditable = false
+        #expect(!editor.canBecomeFocused)
+    }
+    #endif
+
     @Test("SyntaxEditorView applies transformed iOS text input to the document")
     @MainActor
     func syntaxEditorViewIOSAppliesTransformedTextInputToDocument() {
@@ -1218,4 +1246,13 @@ extension SyntaxEditorUITests {
     }
 
 }
+#if os(iOS) && !targetEnvironment(macCatalyst)
+@MainActor
+private final class SaveCommandViewController: UIViewController {
+    let saveCommand = UIKeyCommand(input: "s", modifierFlags: .command, action: #selector(save(_:)))
+    override var keyCommands: [UIKeyCommand]? { [saveCommand] }
+
+    @objc private func save(_ sender: UIKeyCommand) {}
+}
+#endif
 #endif
