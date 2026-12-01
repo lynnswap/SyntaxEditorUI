@@ -70,23 +70,25 @@ extension SyntaxEditorUITests {
     #if os(iOS) && !targetEnvironment(macCatalyst)
     @Test("The editing surface can take keyboard focus and resolve ancestor key commands")
     @MainActor
-    func syntaxEditorViewIOSRoutesAncestorKeyCommandsWhileEditing() throws {
+    func syntaxEditorViewIOSOffersAFocusItemForAncestorKeyCommands() throws {
         let editor = SyntaxEditorView(testContext: SyntaxEditorTestContext(text: ""))
         let controller = SaveCommandViewController()
-        controller.view = editor
+        controller.view.addSubview(editor)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         window.rootViewController = controller
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
+        editor.frame = controller.view.bounds
 
         try #require(editor.becomeFirstResponder())
         editor.insertText("x")
 
-        #expect(editor.canBecomeFocused)
+        let items = controller.view.focusItems(in: controller.view.bounds)
+        let candidate = try #require(items.first(where: \.canBecomeFocused) as? SyntaxEditorView)
         #expect(editor.focusEffect == nil)
         let command = controller.saveCommand
         let action = try #require(command.action)
-        #expect(editor.target(forAction: action, withSender: command) as? UIViewController === controller)
+        #expect(candidate.target(forAction: action, withSender: command) as? UIViewController === controller)
 
         editor.isEditable = false
         #expect(!editor.canBecomeFocused)
