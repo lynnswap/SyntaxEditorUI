@@ -149,6 +149,12 @@ extension SyntaxEditorView {
         isEditable || isSelectable
     }
 
+    #if os(iOS) && !targetEnvironment(macCatalyst)
+    public override var canBecomeFocused: Bool {
+        isEditable
+    }
+    #endif
+
     @discardableResult
     public override func becomeFirstResponder() -> Bool {
         let didBecomeFirstResponder = super.becomeFirstResponder()
