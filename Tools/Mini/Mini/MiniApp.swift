@@ -62,7 +62,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 }
 #elseif canImport(AppKit)
 import AppKit
-import ObservationBridge
 
 @objc
 private protocol MiniUndoRedoMenuActions: AnyObject {
@@ -234,8 +233,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 final class MiniWindowController: NSWindowController, NSToolbarDelegate {
     private let model: MiniEditorSession
     private let splitViewController: MiniSplitViewController
-    private var modelObservation: PortableObservationTracking.Token?
-    private var editorObservation: PortableObservationTracking.Token?
     private var lineWrappingItem: NSToolbarItemGroup?
     private var themePopUpButton: NSPopUpButton?
 
@@ -265,11 +262,6 @@ final class MiniWindowController: NSWindowController, NSToolbarDelegate {
         nil
     }
 
-    isolated deinit {
-        modelObservation?.cancel()
-        editorObservation?.cancel()
-    }
-
     private func configureToolbar() {
         let toolbar = NSToolbar(identifier: .miniToolbar)
         toolbar.delegate = self
@@ -280,28 +272,12 @@ final class MiniWindowController: NSWindowController, NSToolbarDelegate {
     }
 
     private func bindModel() {
-        modelObservation?.cancel()
-        modelObservation = withPortableContinuousObservation { [weak self] _ in
+        model.observe { [weak self] model in
             guard let self else { return }
-
-            renderWindowTitle(model.currentPreset.title)
+            window?.title = model.currentPreset.title
+            updateLineWrappingItem(lineWrappingEnabled: model.editorModel.lineWrappingEnabled)
+            updateThemeItem(selectedThemePreset: model.selectedThemePreset)
         }
-        bindEditorModel()
-    }
-
-    private func bindEditorModel() {
-        let editorModel = model.editorModel
-        editorObservation?.cancel()
-        editorObservation = withPortableContinuousObservation { [weak self, editorModel] _ in
-            guard let self else { return }
-
-            updateLineWrappingItem(lineWrappingEnabled: editorModel.lineWrappingEnabled)
-            updateThemeItem(selectedThemePreset: editorModel.theme.preset ?? .default)
-        }
-    }
-
-    private func renderWindowTitle(_ title: String) {
-        window?.title = title
     }
 
     private func updateLineWrappingItem(lineWrappingEnabled: Bool? = nil) {

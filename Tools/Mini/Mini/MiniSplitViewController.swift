@@ -1,4 +1,3 @@
-import ObservationBridge
 import SyntaxEditorUI
 
 #if canImport(UIKit)
@@ -8,9 +7,6 @@ import UIKit
 final class MiniSplitViewController: UISplitViewController {
     private let model: MiniEditorSession
     private let presetListViewController: MiniPresetListViewController
-    private var modelObservation: PortableObservationTracking.Token?
-    private var editorViewController: SyntaxEditorComparisonViewController?
-    private var detailViewController: MiniComparisonViewController?
 
     init(model: MiniEditorSession) {
         self.model = model
@@ -26,11 +22,7 @@ final class MiniSplitViewController: UISplitViewController {
             rootViewController: presetListViewController
         )
         setViewController(sidebarNavigationController, for: .primary)
-        bindModel()
-    }
-
-    isolated deinit {
-        modelObservation?.cancel()
+        installDetail()
     }
 
     @available(*, unavailable)
@@ -38,32 +30,15 @@ final class MiniSplitViewController: UISplitViewController {
         nil
     }
 
-    private func bindModel() {
-        modelObservation?.cancel()
-        modelObservation = withPortableContinuousObservation { [weak self] _ in
-            guard let self else { return }
-
-            let comparisonModel = model.comparisonModel
-            let title = model.currentPreset.title
-            renderDetail(comparisonModel: comparisonModel, title: title)
-        }
-    }
-
-    private func renderDetail(comparisonModel: SyntaxEditorComparisonModel, title: String) {
-        if let editorViewController {
-            editorViewController.update(model: comparisonModel)
-            detailViewController?.title = title
-            return
-        }
-
-        let editorViewController = SyntaxEditorComparisonViewController(
-            model: comparisonModel
-        )
+    private func installDetail() {
+        let editorViewController = SyntaxEditorComparisonViewController(model: model.comparisonModel)
         let detailViewController = MiniComparisonViewController(
             model: model,
             editorViewController: editorViewController
         )
-        detailViewController.title = title
+        model.observe { [weak detailViewController] model in
+            detailViewController?.title = model.currentPreset.title
+        }
         detailViewController.navigationItem.rightBarButtonItem = UIBarButtonItem(
             image: UIImage(systemName: "ellipsis.circle"), primaryAction: nil,
             menu: UIMenu(children: [makeOverflowItems()])
@@ -71,8 +46,6 @@ final class MiniSplitViewController: UISplitViewController {
         detailViewController.navigationItem.rightBarButtonItem?.accessibilityLabel = "Editor Options"
 
         let navigationController = UINavigationController(rootViewController: detailViewController)
-        self.editorViewController = editorViewController
-        self.detailViewController = detailViewController
         setViewController(navigationController, for: .secondary)
         if isCollapsed {
             show(.secondary)
@@ -127,20 +100,12 @@ import AppKit
 final class MiniSplitViewController: NSSplitViewController {
     private let model: MiniEditorSession
     private let presetListViewController: MiniPresetListViewController
-    private var modelObservation: PortableObservationTracking.Token?
-    private var editorViewController: SyntaxEditorComparisonViewController?
-    private var detailSplitViewItem: NSSplitViewItem?
-    private var detailViewController: MiniComparisonViewController?
 
     init(model: MiniEditorSession) {
         self.model = model
         self.presetListViewController = MiniPresetListViewController(model: model)
 
         super.init(nibName: nil, bundle: nil)
-    }
-
-    isolated deinit {
-        modelObservation?.cancel()
     }
 
     @available(*, unavailable)
@@ -152,7 +117,7 @@ final class MiniSplitViewController: NSSplitViewController {
         super.viewDidLoad()
 
         configureSplitItems()
-        bindModel()
+        installDetail()
     }
 
     private func configureSplitItems() {
@@ -166,46 +131,21 @@ final class MiniSplitViewController: NSSplitViewController {
         addSplitViewItem(sidebarItem)
     }
 
-    private func bindModel() {
-        modelObservation?.cancel()
-        modelObservation = withPortableContinuousObservation { [weak self] _ in
-            guard let self else { return }
-
-            let comparisonModel = model.comparisonModel
-            let title = model.currentPreset.title
-            renderDetail(comparisonModel: comparisonModel, title: title)
-        }
-    }
-
-    private func renderDetail(comparisonModel: SyntaxEditorComparisonModel, title: String) {
-        if let editorViewController {
-            editorViewController.update(model: comparisonModel)
-            detailViewController?.title = title
-            return
-        }
-
-        if let detailSplitViewItem {
-            removeSplitViewItem(detailSplitViewItem)
-        }
-
-        let editorViewController = SyntaxEditorComparisonViewController(
-            model: comparisonModel
-        )
-        editorViewController.title = title
+    private func installDetail() {
+        let editorViewController = SyntaxEditorComparisonViewController(model: model.comparisonModel)
+        editorViewController.title = model.currentPreset.title
         editorViewController.editorView.modifiedEditor.automaticallyAdjustsContentInsets = true
 
         let detailViewController = MiniComparisonViewController(model: model, editorViewController: editorViewController)
-        detailViewController.title = title
+        model.observe { [weak detailViewController] model in
+            detailViewController?.title = model.currentPreset.title
+        }
         let detailItem = NSSplitViewItem(viewController: detailViewController)
         detailItem.minimumThickness = 320
         if #available(macOS 26.0, *) {
             detailItem.automaticallyAdjustsSafeAreaInsets = true
         }
         addSplitViewItem(detailItem)
-
-        self.editorViewController = editorViewController
-        self.detailSplitViewItem = detailItem
-        self.detailViewController = detailViewController
     }
 }
 #endif

@@ -1,21 +1,14 @@
-import ObservationBridge
-
 #if canImport(UIKit)
 import UIKit
 
 @MainActor
 final class MiniPresetListViewController: UICollectionViewController {
     private let model: MiniEditorSession
-    private var observation: PortableObservationTracking.Token?
     private var dataSource: UICollectionViewDiffableDataSource<String, String>!
 
     init(model: MiniEditorSession) {
         self.model = model
         super.init(collectionViewLayout: Self.makeLayout())
-    }
-
-    isolated deinit {
-        observation?.cancel()
     }
 
     @available(*, unavailable)
@@ -46,11 +39,8 @@ final class MiniPresetListViewController: UICollectionViewController {
     }
 
     private func bindModel() {
-        observation?.cancel()
-        observation = withPortableContinuousObservation { [weak self] _ in
-            guard let self else { return }
-
-            renderSelection(selectedPresetID: model.selectedPresetID)
+        model.observe { [weak self] model in
+            self?.renderSelection(selectedPresetID: model.selectedPresetID)
         }
     }
 
@@ -119,7 +109,6 @@ import AppKit
 @MainActor
 final class MiniPresetListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     private let model: MiniEditorSession
-    private var observation: PortableObservationTracking.Token?
     private let tableView = NSTableView()
     private let scrollView = NSScrollView()
 
@@ -127,10 +116,6 @@ final class MiniPresetListViewController: NSViewController, NSTableViewDataSourc
         self.model = model
         super.init(nibName: nil, bundle: nil)
         title = "Examples"
-    }
-
-    isolated deinit {
-        observation?.cancel()
     }
 
     @available(*, unavailable)
@@ -212,11 +197,8 @@ final class MiniPresetListViewController: NSViewController, NSTableViewDataSourc
     }
 
     private func bindModel() {
-        observation?.cancel()
-        observation = withPortableContinuousObservation { [weak self] _ in
-            guard let self else { return }
-
-            renderSelection(selectedPresetID: model.selectedPresetID)
+        model.observe { [weak self] model in
+            self?.renderSelection(selectedPresetID: model.selectedPresetID)
         }
     }
 
