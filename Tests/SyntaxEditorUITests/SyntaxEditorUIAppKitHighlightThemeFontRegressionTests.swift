@@ -1,7 +1,6 @@
 #if canImport(AppKit)
 import Foundation
 import Observation
-import ObservationBridge
 import SwiftUI
 import Testing
 import AppKit
@@ -71,16 +70,6 @@ extension SyntaxEditorUITests {
             theme: theme
         )
         let editorView = SyntaxEditorView(testContext: model, highlighter: SyntaxEditorUITestHighlighter())
-        guard let delivery = editorView.modelConfigurationDeliveryForTesting else {
-            Issue.record("Expected SyntaxEditorView to expose its production configuration delivery")
-            return
-        }
-        let stopsDrawingBackground = await delivery.values {
-            editorView.drawsBackground == false
-                && editorView.textView.drawsBackground == false
-                && syntaxEditorUITestColorsEqual(editorView.backgroundColor, background)
-                && syntaxEditorUITestColorsEqual(editorView.textView.backgroundColor, background)
-        }
 
         #expect(editorView.drawsBackground)
         #expect(!editorView.textView.drawsBackground)
@@ -89,7 +78,11 @@ extension SyntaxEditorUITests {
 
         model.model.drawsBackground = false
 
-        #expect(await stopsDrawingBackground.waitUntilValue(true))
+        await editorView.configurationObservation?.pendingUpdate?.value
+        #expect(!editorView.drawsBackground)
+        #expect(!editorView.textView.drawsBackground)
+        #expect(syntaxEditorUITestColorsEqual(editorView.backgroundColor, background))
+        #expect(syntaxEditorUITestColorsEqual(editorView.textView.backgroundColor, background))
     }
 
     @Test("SyntaxEditorView resets nested empty-style macOS tokens to the base theme")

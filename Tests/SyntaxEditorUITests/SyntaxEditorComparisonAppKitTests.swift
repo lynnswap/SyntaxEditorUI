@@ -1,6 +1,5 @@
 #if canImport(AppKit)
 import AppKit
-import ObservationBridge
 import Testing
 @testable import SyntaxEditorUI
 @testable import SyntaxEditorUIAppKit
@@ -21,17 +20,16 @@ extension SyntaxEditorUITests {
         let undoManager = try #require(textView.undoManager)
         undoManager.groupsByEvent = false
         let revision = context.model.textRevision + 1
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let rendered = await delivery.values {
-            context.model.textRevision == revision && view.model.changeCount != nil
-        }
         let end = NSRange(location: source.utf16.count, length: 0)
         textView.setSelectedRange(end)
         undoManager.beginUndoGrouping()
         textView.insertText("!", replacementRange: end)
         textView.breakUndoCoalescing()
         undoManager.endUndoGrouping()
-        #expect(await rendered.waitUntilValue(true))
+        await view.model.textObservation?.pendingUpdate?.value
+        await view.model.calculation?.value
+        #expect(context.model.textRevision == revision)
+        #expect(view.model.changeCount != nil)
         await view.waitForPendingComparisonRefreshForTesting()
         let selection = textView.selectedRange()
 
@@ -63,17 +61,16 @@ extension SyntaxEditorUITests {
         let textView = view.modifiedEditor.textView
         window.makeFirstResponder(textView)
         let revision = context.model.textRevision + 1
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let rendered = await delivery.values {
-            context.model.textRevision == revision && view.model.changeCount != nil
-        }
         textView.setSelectedRange(NSRange(location: source.utf16.count, length: 0))
         textView.setMarkedText(
             "かな",
             selectedRange: NSRange(location: 2, length: 0),
             replacementRange: NSRange(location: NSNotFound, length: 0)
         )
-        #expect(await rendered.waitUntilValue(true))
+        await view.model.textObservation?.pendingUpdate?.value
+        await view.model.calculation?.value
+        #expect(context.model.textRevision == revision)
+        #expect(view.model.changeCount != nil)
         await view.waitForPendingComparisonRefreshForTesting()
         let marked = textView.markedRange()
         let selected = textView.selectedRange()
@@ -87,11 +84,11 @@ extension SyntaxEditorUITests {
             #expect(window.firstResponder === textView)
         }
         let referenceRevision = view.model.original.textRevision + 1
-        let referenceChanged = await delivery.values {
-            view.model.original.textRevision == referenceRevision && view.model.changeCount != nil
-        }
         view.model.originalText = "another reference"
-        #expect(await referenceChanged.waitUntilValue(true))
+        await view.model.textObservation?.pendingUpdate?.value
+        await view.model.calculation?.value
+        #expect(view.model.original.textRevision == referenceRevision)
+        #expect(view.model.changeCount != nil)
         await view.waitForPendingComparisonRefreshForTesting()
         #expect(textView.hasMarkedText())
         #expect(textView.markedRange() == marked)
@@ -334,10 +331,7 @@ extension SyntaxEditorUITests {
         _ view: SyntaxEditorComparisonView,
         to presentation: SyntaxEditorComparisonModel.Presentation
     ) async throws {
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let presentations = await delivery.values { view.model.presentation }
         view.model.presentation = presentation
-        #expect(await presentations.waitUntilValue(presentation))
         await view.waitForPendingComparisonRefreshForTesting {
             view.displayedPresentationForTesting == presentation
         }

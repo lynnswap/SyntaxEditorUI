@@ -1,6 +1,5 @@
 import Foundation
 import SwiftUI
-import ObservationBridge
 import Testing
 @testable import SyntaxEditorUI
 @testable import SyntaxEditorModel
@@ -41,13 +40,10 @@ extension SyntaxEditorUITests {
         undo.endUndoGrouping()
         #endif
         let selection = editor.selectedRange
-        let delivery = try #require(comparison.comparisonDeliveryForTesting)
-        let modes = await delivery.values { model.presentation }
 
         for mode: SyntaxEditorComparisonModel.Presentation in [.changeMarkers, .sideBySide, .inline] {
             model.presentation = mode
             fixture.update(model: model)
-            #expect(await modes.waitUntilValue(mode))
             await comparison.waitForPendingComparisonRefreshForTesting {
                 comparison.displayedPresentationForTesting == mode
             }

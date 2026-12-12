@@ -1,6 +1,5 @@
 #if canImport(UIKit)
 import Foundation
-import ObservationBridge
 import Testing
 import UIKit
 @testable import SyntaxEditorUI
@@ -17,10 +16,9 @@ extension SyntaxEditorUITests {
         let change = try #require(view.model.changes?.first)
         #expect(change.modifiedRange == NSRange(location: 0, length: 0))
         #expect(try iosComparisonBackgroundPixel(view) == [255, 255, 255, 255])
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let selection = await delivery.values { view.model.selectedChangeIndex }
         #expect(view.model.selectNextChange())
-        #expect(await selection.waitUntilValue(0))
+        await view.comparisonObservation?.pendingUpdate?.value
+        #expect(view.model.selectedChangeIndex == 0)
         await settleIOSIntegrationComparison(view)
         #expect(try iosComparisonBackgroundPixel(view) == [255, 255, 255, 255])
     }
@@ -195,10 +193,9 @@ extension SyntaxEditorUITests {
         setIOSIntegrationComparisonViewport(editor, top: line.minY)
         layoutIOSIntegrationComparison(view)
         let before = try #require(view.viewport.logicalLine(at: editor.adjustedVisibleContentRect.minY, in: view.modifiedEditor))
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let selection = await delivery.values { view.model.selectedChangeIndex }
         #expect(view.model.selectNextChange())
-        #expect(await selection.waitUntilValue(0))
+        await view.comparisonObservation?.pendingUpdate?.value
+        #expect(view.model.selectedChangeIndex == 0)
         await settleIOSIntegrationComparison(view)
         let after = try #require(view.viewport.logicalLine(at: editor.adjustedVisibleContentRect.minY, in: view.modifiedEditor))
         #expect(abs(after - before) < 0.2)
@@ -214,17 +211,16 @@ extension SyntaxEditorUITests {
         editor.contentOffset = CGPoint(x: 0, y: 900)
         editor.layoutIfNeeded()
         let before = editor.contentOffset.y
-        let delivery = try #require(editor.modelDeliveryForTesting)
-        let revisions = await delivery.values { editor.lastAppliedDocumentRevision }
         context.model.text = source + "final line\n"
-        #expect(await revisions.waitUntilValue(context.model.textRevision))
+        await editor.documentObservation?.pendingUpdate?.value
+        #expect(editor.lastAppliedDocumentRevision == context.model.textRevision)
         editor.layoutIfNeeded()
         #expect(editor.selectedRange == NSRange(location: 0, length: 0))
         #expect(abs(editor.contentOffset.y - before) <= 1)
-        let selections = await delivery.values { editor.selectedRange }
         let end = NSRange(location: context.model.text.utf16.count, length: 0)
         context.model.selectedRange = end
-        #expect(await selections.waitUntilValue(end))
+        await editor.documentObservation?.pendingUpdate?.value
+        #expect(editor.selectedRange == end)
         editor.layoutIfNeeded()
         #expect(editor.contentOffset.y > before)
     }
@@ -243,14 +239,14 @@ extension SyntaxEditorUITests {
         #expect(actions.map(\.name) == ["Next change", "Previous change"])
         let next = try #require(actions[0].actionHandler)
         let previous = try #require(actions[1].actionHandler)
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let selected = await delivery.values { view.model.selectedChangeIndex }
         let textSelection = view.modifiedEditor.selectedRange
         #expect(next(actions[0]))
-        #expect(await selected.waitUntilValue(0))
+        await view.comparisonObservation?.pendingUpdate?.value
+        #expect(view.model.selectedChangeIndex == 0)
         await settleIOSIntegrationComparison(view)
         #expect(next(actions[0]))
-        #expect(await selected.waitUntilValue(1))
+        await view.comparisonObservation?.pendingUpdate?.value
+        #expect(view.model.selectedChangeIndex == 1)
         await settleIOSIntegrationComparison(view)
         let change = try #require(view.model.changes?.last)
         let target = try #require(view.viewport.frame(change.modifiedRange, in: view.modifiedEditor))
@@ -259,7 +255,8 @@ extension SyntaxEditorUITests {
         #expect(view.modifiedLayout.rulerView.accessibilityValue == "Change 2 of 2")
         #expect(view.modifiedEditor.selectedRange == textSelection)
         #expect(previous(actions[1]))
-        #expect(await selected.waitUntilValue(0))
+        await view.comparisonObservation?.pendingUpdate?.value
+        #expect(view.model.selectedChangeIndex == 0)
         await settleIOSIntegrationComparison(view)
         #expect(view.modifiedEditor.contentOffset.y < visible.minY)
         #expect(context.model.text == lines.joined())
@@ -343,10 +340,7 @@ extension SyntaxEditorUITests {
 
     @MainActor
     private func changeIOSIntegrationComparison(_ view: SyntaxEditorComparisonView, to presentation: SyntaxEditorComparisonModel.Presentation) async throws {
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let values = await delivery.values { view.model.presentation }
         view.model.presentation = presentation
-        #expect(await values.waitUntilValue(presentation))
         await view.waitForPendingComparisonRefreshForTesting {
             view.displayedPresentationForTesting == presentation
         }
@@ -355,27 +349,21 @@ extension SyntaxEditorUITests {
 
     @MainActor
     private func setIOSIntegrationComparisonReferenceSelection(_ view: SyntaxEditorComparisonView, to range: NSRange) async throws {
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let values = await delivery.values { view.model.original.selectedRange }
         view.model.original.selectedRange = range
-        #expect(await values.waitUntilValue(range))
+        await view.comparisonObservation?.pendingUpdate?.value
+        #expect(view.model.original.selectedRange == range)
         await settleIOSIntegrationComparison(view)
     }
 
     @MainActor
     private func changeIOSIntegrationComparisonFont(_ view: SyntaxEditorComparisonView, to delta: Int) async throws {
         let editor = view.modifiedEditor
-        let currentDelivery = try #require(editor.modelConfigurationDeliveryForTesting)
-        let referenceDelivery = try #require(view.originalEditor.modelConfigurationDeliveryForTesting)
-        let comparisonDelivery = try #require(view.comparisonConfigurationDeliveryForTesting)
         let expected = editor.resolvedBaseFont(fontSizeDelta: delta).pointSize
-        let currentFont = await currentDelivery.values { (editor.typingAttributes[.font] as? UIFont)?.pointSize }
-        let referenceFont = await referenceDelivery.values { (view.originalEditor.typingAttributes[.font] as? UIFont)?.pointSize }
-        let configuration = await comparisonDelivery.values { view.model.modified.fontSizeDelta }
         view.model.modified.fontSizeDelta = delta
-        #expect(await currentFont.waitUntilValue(expected))
-        #expect(await referenceFont.waitUntilValue(expected))
-        #expect(await configuration.waitUntilValue(delta))
+        await editor.configurationObservation?.pendingUpdate?.value
+        #expect((editor.typingAttributes[.font] as? UIFont)?.pointSize == expected)
+        await view.originalEditor.configurationObservation?.pendingUpdate?.value
+        #expect((view.originalEditor.typingAttributes[.font] as? UIFont)?.pointSize == expected)
         await settleIOSIntegrationComparison(view)
     }
 

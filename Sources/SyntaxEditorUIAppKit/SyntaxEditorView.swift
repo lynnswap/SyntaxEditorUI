@@ -5,8 +5,7 @@
 
   /// An AppKit scroll view that displays and edits an app-owned model.
   ///
-  /// Observation starts during initialization. ``SyntaxEditorModel/prepare()``
-  /// provides optional asynchronous runtime preparation.
+  /// Observation starts during initialization.
   ///
   /// Use the model to observe text and selection changes or update editor
   /// settings. The view manages text input, syntax rendering, and scrolling;
@@ -62,7 +61,8 @@
     var lastAppliedThemeAppearance: SyntaxEditorTheme.Appearance?
     var lastAppliedFontSizeDelta: Int
     var lastAppliedDocumentRevision = 0
-    var modelObservation: EditorModelObservation?
+    var documentObservation: EditorModelObservation?
+    var configurationObservation: EditorModelObservation?
     var isRetilingForContentInsetsChange = false
 
     var scrollView: NSScrollView { self }
@@ -160,7 +160,8 @@
     public func update(model nextModel: SyntaxEditorModel) {
       guard model !== nextModel else { return }
 
-      modelObservation?.cancel()
+      documentObservation = nil
+      configurationObservation = nil
       clearHighlightCache()
       model = nextModel
       startModelObservation()
@@ -238,10 +239,5 @@
     required init?(coder: NSCoder) {
       fatalError("init(coder:) has not been implemented")
     }
-
-    isolated deinit {
-      modelObservation?.cancel()
-    }
-
   }
 #endif

@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import ObservationBridge
 
 /// An observable comparison between a reference document and an existing editor model.
 ///
@@ -90,13 +89,13 @@ public final class SyntaxEditorComparisonModel {
     private var result: Result?
     private var selection: Int?
     @ObservationIgnored private(set) var calculation: Task<Void, Never>?
-    @ObservationIgnored private var textObservation: PortableObservationTracking.Token?
+    @ObservationIgnored private(set) var textObservation: EditorModelObservation?
     @ObservationIgnored private var reference: (revision: Int, engine: EditorComparisonEngine)
     @ObservationIgnored private let compare: @Sendable (EditorComparisonEngine, String) async throws -> [EditorComparisonEngine.Change]
 
     /// Creates a comparison with an app-owned modified document.
     ///
-    /// Observation starts during initialization, using any existing runtime preparation.
+    /// Comparison starts during initialization and follows text changes in both documents.
     ///
     /// - Parameters:
     ///   - originalText: Reference contents. No file or source-control operations are performed.
@@ -128,16 +127,25 @@ public final class SyntaxEditorComparisonModel {
         self.original = original
         reference = (original.textRevision, EditorComparisonEngine(original: original.text))
 
-        textObservation = withPortableContinuousObservation { [weak self, original, modified] _ in
-            let originalRevision = original.textRevision
-            let modifiedRevision = modified.textRevision
-            let modifiedText = modified.text
-            self?.scheduleComparison(
-                modifiedText: modifiedText,
-                originalRevision: originalRevision,
-                modifiedRevision: modifiedRevision
-            )
+        textObservation = EditorModelObservation {
+            _ = original.textRevision
+            _ = modified.textRevision
+        } onChange: { [weak self] in
+            self?.scheduleComparison()
         }
+        scheduleComparison()
+    }
+
+    package func observeContent(onChange: @escaping @MainActor () -> Void) -> EditorModelObservation {
+        EditorModelObservation(read: {
+            _ = self.contentIdentity
+            _ = self.original.selectedRange
+            _ = self.selectedChangeIndex
+        }, onChange: onChange)
+    }
+
+    package func observeDisplay(onChange: @escaping @MainActor () -> Void) -> EditorModelObservation {
+        EditorModelObservation(read: modified.readDisplaySettings, onChange: onChange)
     }
 
     deinit {
@@ -192,12 +200,11 @@ public final class SyntaxEditorComparisonModel {
         return true
     }
 
-    private func scheduleComparison(
-        modifiedText: String,
-        originalRevision: Int,
-        modifiedRevision: Int
-    ) {
+    private func scheduleComparison() {
         calculation?.cancel()
+        let originalRevision = original.textRevision
+        let modifiedRevision = modified.textRevision
+        let modifiedText = modified.text
         if reference.revision != originalRevision {
             reference = (originalRevision, EditorComparisonEngine(original: original.text))
         }

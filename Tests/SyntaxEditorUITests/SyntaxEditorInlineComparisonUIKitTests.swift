@@ -1,6 +1,5 @@
 #if canImport(UIKit)
 import Foundation
-import ObservationBridge
 import Testing
 import UIKit
 @testable import SyntaxEditorUI
@@ -112,11 +111,10 @@ extension SyntaxEditorUITests {
         let local = try visibleIOSDeletedLine(in: middle, editor: editor)
         let selected = NSRange(location: local + 2, length: 4)
         let global = NSRange(location: prefix.utf16.count + selected.location, length: selected.length)
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let selection = await delivery.values { view.model.original.selectedRange }
         #expect(middle.becomeFirstResponder())
         middle.selectedRange = selected
-        #expect(await selection.waitUntilValue(global))
+        await view.comparisonObservation?.pendingUpdate?.value
+        #expect(view.model.original.selectedRange == global)
         await settleIOSInlineComparison(view)
         #expect(middle.selectedRange == selected)
         #expect(middle.canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil))
@@ -206,13 +204,11 @@ extension SyntaxEditorUITests {
         for surface in view.modifiedEditor.textContentView.subviews.compactMap({ $0 as? SyntaxEditorView.TextLayoutFragmentView }) {
             #expect(surface.bounds.height < view.modifiedEditor.font.lineHeight * 3)
         }
-        let currentDelivery = try #require(view.modifiedEditor.modelConfigurationDeliveryForTesting)
-        let originalDelivery = try #require(view.originalEditor.modelConfigurationDeliveryForTesting)
-        let currentWrap = await currentDelivery.values { view.modifiedEditor.model.lineWrappingEnabled }
-        let originalWrap = await originalDelivery.values { view.originalEditor.model.lineWrappingEnabled }
         context.model.lineWrappingEnabled = false
-        #expect(await currentWrap.waitUntilValue(false))
-        #expect(await originalWrap.waitUntilValue(false))
+        await view.modifiedEditor.configurationObservation?.pendingUpdate?.value
+        #expect(!view.modifiedEditor.model.lineWrappingEnabled)
+        await view.originalEditor.configurationObservation?.pendingUpdate?.value
+        #expect(!view.originalEditor.model.lineWrappingEnabled)
         await settleIOSInlineComparison(view)
         #expect(view.inlineLayout.additionalHeight < before)
         #expect(view.modifiedEditor.contentSize.width > view.modifiedEditor.bounds.width)
@@ -231,11 +227,10 @@ extension SyntaxEditorUITests {
         let selection = native.selectedRange
         await settleIOSInlineComparison(view)
         let reference = view.originalEditor
-        let delivery = try #require(reference.modelConfigurationDeliveryForTesting)
-        let font = await delivery.values { reference.font.pointSize }
         let expectedFont = reference.resolvedBaseFont(fontSizeDelta: 4).pointSize
         context.model.fontSizeDelta = 4
-        #expect(await font.waitUntilValue(expectedFont))
+        await reference.configurationObservation?.pendingUpdate?.value
+        #expect(reference.font.pointSize == expectedFont)
         await settleIOSInlineComparison(view)
         let current = try #require(view.inlineLayout.deletedViews[0])
         #expect(current === native)
@@ -244,9 +239,9 @@ extension SyntaxEditorUITests {
         #expect(current.selectedRange == selection)
         #expect(current.isFirstResponder)
         let theme = syntaxEditorUITestTheme(baseForeground: syntaxEditorUITestColor(hex: 0x883355))
-        let themes = await delivery.values { reference.model.theme == theme }
         context.model.theme = theme
-        #expect(await themes.waitUntilValue(true))
+        await reference.configurationObservation?.pendingUpdate?.value
+        #expect(reference.model.theme == theme)
         await settleIOSInlineComparison(view)
         let color = try #require(current.textStorage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor)
         #expect(syntaxEditorUITestColorsEqual(color, theme.baseForeground))
@@ -333,10 +328,7 @@ extension SyntaxEditorUITests {
 
     @MainActor
     private func changeIOSInlineComparison(_ view: SyntaxEditorComparisonView, to presentation: SyntaxEditorComparisonModel.Presentation) async throws {
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let values = await delivery.values { view.model.presentation }
         view.model.presentation = presentation
-        #expect(await values.waitUntilValue(presentation))
         await view.waitForPendingComparisonRefreshForTesting {
             view.displayedPresentationForTesting == presentation
         }
@@ -345,10 +337,9 @@ extension SyntaxEditorUITests {
 
     @MainActor
     private func setIOSInlineComparisonReferenceSelection(_ view: SyntaxEditorComparisonView, to range: NSRange) async throws {
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let values = await delivery.values { view.model.original.selectedRange }
         view.model.original.selectedRange = range
-        #expect(await values.waitUntilValue(range))
+        await view.comparisonObservation?.pendingUpdate?.value
+        #expect(view.model.original.selectedRange == range)
         await settleIOSInlineComparison(view)
     }
 

@@ -12,10 +12,7 @@ import AppKit
 @testable import SyntaxEditorUIAppKit
 #endif
 
-/// Test waits are purely event-driven (no wall-clock timeouts, mirroring
-/// ObservationBridge); the time limit is the only failure detector for a
-/// pipeline that never settles, so it bounds hangs without ever racing a
-/// slow-but-correct run into a flaky false.
+/// The suite time limit bounds waits for a pipeline that never settles.
 @Suite("SyntaxEditorUI", .serialized, .timeLimit(.minutes(1)))
 struct SyntaxEditorUITests {}
 

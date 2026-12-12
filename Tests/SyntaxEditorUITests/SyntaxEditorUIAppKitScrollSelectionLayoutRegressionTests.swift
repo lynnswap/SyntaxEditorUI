@@ -1,7 +1,6 @@
 #if canImport(AppKit)
 import Foundation
 import Observation
-import ObservationBridge
 import SwiftUI
 import Testing
 import AppKit

@@ -1,6 +1,5 @@
 #if canImport(AppKit)
 import AppKit
-import ObservationBridge
 import SyntaxEditorCore
 
 /// An AppKit comparison of a modified document and its read-only reference.
@@ -20,8 +19,8 @@ public final class SyntaxEditorComparisonView: NSView {
     let originalLayout: SyntaxEditorComparisonTextLayout
     let inlineLayout: SyntaxEditorInlineComparisonLayout
     private let splitView = NSSplitView()
-    var comparisonObservation: PortableObservationTracking.Token?
-    var configurationObservation: PortableObservationTracking.Token?
+    var comparisonObservation: EditorModelObservation?
+    var configurationObservation: EditorModelObservation?
     var refreshTask: Task<Void, Never>?
     private var needsAppearanceRefresh = false
     private var displayedContent: SyntaxEditorComparisonModel.ContentIdentity?
@@ -66,8 +65,8 @@ public final class SyntaxEditorComparisonView: NSView {
         splitView.addArrangedSubview(modifiedEditor)
         splitView.addSubview(originalEditor)
         originalEditor.isHidden = true
-        refreshComparison()
         startObservation()
+        refreshComparison()
     }
 
     @available(*, unavailable)
@@ -85,8 +84,8 @@ public final class SyntaxEditorComparisonView: NSView {
         guard model !== nextModel else { return }
         viewport.performUpdate {
             viewport.reset()
-            comparisonObservation?.cancel()
-            configurationObservation?.cancel()
+            comparisonObservation = nil
+            configurationObservation = nil
             refreshTask?.cancel()
             refreshTask = nil
             // Detach ranges from the old texts before either editor changes documents.
@@ -100,8 +99,8 @@ public final class SyntaxEditorComparisonView: NSView {
             displayedContent = nil
             displayedSelection = nil
             needsAppearanceRefresh = true
-            refreshComparison()
             startObservation()
+            refreshComparison()
         }
         viewport.layoutDidComplete()
     }
@@ -146,19 +145,10 @@ public final class SyntaxEditorComparisonView: NSView {
     }
 
     private func startObservation() {
-        let model = model
-        comparisonObservation = withPortableContinuousObservation { [weak self, model] _ in
-            _ = model.contentIdentity
-            _ = model.original.selectedRange
-            _ = model.selectedChangeIndex
+        comparisonObservation = model.observeContent { [weak self] in
             self?.scheduleRefresh()
         }
-        configurationObservation = withPortableContinuousObservation { [weak self, model] _ in
-            _ = model.modified.language
-            _ = model.modified.theme
-            _ = model.modified.fontSizeDelta
-            _ = model.modified.lineWrappingEnabled
-            _ = model.modified.drawsBackground
+        configurationObservation = model.observeDisplay { [weak self] in
             self?.scheduleRefresh(appearanceChanged: true)
         }
     }

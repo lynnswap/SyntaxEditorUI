@@ -10,8 +10,7 @@ struct SyntaxEditorMarkedTextUndoAnchor {
 
 /// A UIKit text-input and scroll view backed by an app-owned model.
 ///
-/// Observation starts during initialization. ``SyntaxEditorModel/prepare()``
-/// provides optional asynchronous runtime preparation.
+/// Observation starts during initialization.
 ///
 /// Use the model to observe text and selection changes or update editor
 /// settings. The view manages text input, syntax rendering, and scrolling;
@@ -80,7 +79,8 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
     var keyboardAccessoryModel: SyntaxEditorKeyboardAccessoryModel?
     var keyboardAccessoryView: UIView?
     #endif
-    var modelObservation: EditorModelObservation?
+    var documentObservation: EditorModelObservation?
+    var configurationObservation: EditorModelObservation?
     /// Whether the editor installs a native find interaction.
     ///
     /// The default is `true`. Setting this value to `false` ends active search,
@@ -166,7 +166,6 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
     }
 
     isolated deinit {
-        modelObservation?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
 }
