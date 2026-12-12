@@ -197,9 +197,9 @@ extension SyntaxEditorUITests {
         let original = prefix + deleted + suffix
         let gate = IOSInlineAnchorComparisonGate()
         let document = SyntaxEditorModel(text: modified, language: .plainText)
-        let comparison = SyntaxEditorComparisonModel(originalText: original, modified: document) { original, modified in
-            await gate.waitIfHeld(original: original, modified: modified)
-            return try await EditorComparisonEngine.compare(original: original, modified: modified)
+        let comparison = SyntaxEditorComparisonModel(originalText: original, modified: document) { engine, modified in
+            await gate.waitIfHeld(original: engine.original, modified: modified)
+            return try await engine.compare(modified: modified)
         }
         let calculation = try #require(comparison.calculation)
         await calculation.value

@@ -1,6 +1,6 @@
 import Foundation
 
-package enum EditorComparisonEngine {
+package actor EditorComparisonEngine {
     package struct InlineChange: Equatable, Sendable {
         package let originalRange: NSRange
         package let modifiedRange: NSRange
@@ -17,10 +17,26 @@ package enum EditorComparisonEngine {
     private static let differenceBudget = 1_000_000
     private static let inlineLineLengthLimit = 16_384
 
-    @concurrent
-    package static func compare(original: String, modified: String) async throws -> [Change] {
+    package let original: String
+    private var cachedOriginal: Tokens?
+
+    package init(original: String) {
+        self.original = original
+    }
+
+    package func compare(modified: String) throws -> [Change] {
         try Task.checkCancellation()
-        let originalTokens = try Tokens.lines(in: original)
+        let originalTokens: Tokens
+        if let cachedOriginal {
+            originalTokens = cachedOriginal
+        } else {
+            originalTokens = try Tokens.lines(in: original)
+            cachedOriginal = originalTokens
+        }
+        return try Self.compare(originalTokens: originalTokens, modified: modified)
+    }
+
+    private static func compare(originalTokens: Tokens, modified: String) throws -> [Change] {
         let modifiedTokens = try Tokens.lines(in: modified)
         let identifiers = try intern(originalTokens, modifiedTokens)
         let lineChanges = try changes(
