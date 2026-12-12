@@ -18,36 +18,43 @@ package final class EditorUndoManager: UndoManager {
     package override func undo() {
         guard allowsMutation() else { return }
         super.undo()
+        registerPendingEdits()
     }
 
     package override func redo() {
         guard allowsMutation() else { return }
         super.redo()
+        registerPendingEdits()
     }
 
     package override func undoNestedGroup() {
         guard allowsMutation() else { return }
         super.undoNestedGroup()
+        registerPendingEdits()
     }
 
-    package func discardingEdits(for editor: AnyObject, replacingDocument: Bool) -> EditorUndoManager {
-        // Foundation must finish its current undo group. Any edits made before
-        // it returns would otherwise become redo actions for the old document.
-        if isApplyingEdit && replacingDocument {
-            removeAllActions(withTarget: editor)
-            let next = EditorUndoManager()
-            next.allowsMutation = allowsMutation
-            next.groupsByEvent = groupsByEvent
-            next.levelsOfUndo = levelsOfUndo
-            next.runLoopModes = runLoopModes
-            return next
-        }
-        if !replacingDocument || groupingLevel > (groupsByEvent ? 1 : 0) || !isUndoRegistrationEnabled {
+    // Foundation treats registrations during undo as redo actions. A callback
+    // can switch documents and start an independent edit before undo returns.
+    private var pendingEdits: [() -> Void] = []
+
+    private func registerPendingEdits() {
+        guard !isApplyingEdit, !pendingEdits.isEmpty else { return }
+        let edits = pendingEdits
+        pendingEdits.removeAll()
+        let opensGroup = !groupsByEvent && groupingLevel == 0
+        if opensGroup { beginUndoGrouping() }
+        for register in edits { register() }
+        if opensGroup { endUndoGrouping() }
+    }
+
+    package func discardEdits(for editor: AnyObject, replacingDocument: Bool) {
+        pendingEdits.removeAll()
+        // removeAllActions() also closes groups and enables registration.
+        if !replacingDocument || isApplyingEdit || groupingLevel > (groupsByEvent ? 1 : 0) || !isUndoRegistrationEnabled {
             removeAllActions(withTarget: editor)
         } else {
             removeAllActions()
         }
-        return self
     }
 
     package var isApplyingEdit: Bool { isUndoing || isRedoing }
@@ -63,12 +70,18 @@ package final class EditorUndoManager: UndoManager {
         // Register the reverse action at commit time, before the editor notifies
         // clients that may switch documents. A rejected edit never gets here.
         let inverse = counterpart ?? edit.inverse(in: source, selectedRange: previousSelection)
-        guard inverse != edit else { return }
-        registerUndo(withTarget: target) { target in
-            apply(target, inverse, edit)
+        guard inverse != edit, isUndoRegistrationEnabled else { return }
+        let register = { [weak self, weak target] in
+            guard let self, let target else { return }
+            self.registerUndo(withTarget: target) { target in
+                apply(target, inverse, edit)
+            }
+            if !self.isApplyingEdit { self.setActionName("Edit") }
         }
-        if !isUndoing, !isRedoing {
-            setActionName("Edit")
+        if isApplyingEdit, counterpart == nil {
+            pendingEdits.append(register)
+        } else {
+            register()
         }
     }
 }

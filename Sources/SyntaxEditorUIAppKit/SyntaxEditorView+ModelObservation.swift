@@ -81,14 +81,14 @@
 
         _ = model.text
         let revision = model.textRevision
-        let selectedRange = model.selectedRange
+        _ = model.selectedRange
 
         guard !(skipsInitialModelDelivery && event.kind == .initial) else { return }
         self.applyObservedModelChange(
           forceTextUpdate: event.kind == .initial,
           observedRevision: revision
         )
-        self.applyObservedSelection(selectedRange)
+        self.applyObservedSelection(model.selectedRange)
       }
     }
 
@@ -137,10 +137,9 @@
       commandEngine.invalidateTransientState()
       let change = model.latestTextChange
       // Undo ranges and composition belong to the text this view edited.
-      guardedUndoManager = guardedUndoManager.discardingEdits(
+      guardedUndoManager.discardEdits(
         for: self, replacingDocument: change?.kind == .wholeDocumentReplacement
       )
-      textView.guardedUndoManager = guardedUndoManager
       if textView.hasMarkedText() { textView.unmarkText() }
       let canApplyIncrementally =
         change.map {

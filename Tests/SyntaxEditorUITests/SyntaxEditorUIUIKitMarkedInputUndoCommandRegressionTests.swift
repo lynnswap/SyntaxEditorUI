@@ -209,7 +209,8 @@ extension SyntaxEditorUITests {
         try #require(next.text == "b")
         undoManager.redo()
         #expect(next.text == "b")
-        editor.undoManager?.undo()
+        #expect(editor.undoManager === undoManager)
+        undoManager.undo()
         #expect(next.text.isEmpty)
     }
 
