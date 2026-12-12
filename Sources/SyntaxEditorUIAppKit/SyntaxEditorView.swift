@@ -163,7 +163,7 @@
       guard model !== nextModel else { return }
 
       cancelModelObservations()
-      guardedUndoManager = guardedUndoManager.discardingEdits(for: self)
+      guardedUndoManager = guardedUndoManager.discardingEdits(for: self, replacingDocument: true)
       textView.guardedUndoManager = guardedUndoManager
       commandEngine.invalidateTransientState()
       clearHighlightCache()

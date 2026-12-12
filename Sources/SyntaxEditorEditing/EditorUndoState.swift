@@ -30,16 +30,19 @@ package final class EditorUndoManager: UndoManager {
         super.undoNestedGroup()
     }
 
-    package func discardingEdits(for editor: AnyObject) -> EditorUndoManager {
+    package func discardingEdits(for editor: AnyObject, replacingDocument: Bool) -> EditorUndoManager {
         // Foundation must finish its current undo group. Any edits made before
         // it returns would otherwise become redo actions for the old document.
         if isApplyingEdit {
             removeAllActions(withTarget: editor)
             let next = EditorUndoManager()
             next.allowsMutation = allowsMutation
+            next.groupsByEvent = groupsByEvent
+            next.levelsOfUndo = levelsOfUndo
+            next.runLoopModes = runLoopModes
             return next
         }
-        if groupingLevel > (groupsByEvent ? 1 : 0) || !isUndoRegistrationEnabled {
+        if !replacingDocument || groupingLevel > (groupsByEvent ? 1 : 0) || !isUndoRegistrationEnabled {
             removeAllActions(withTarget: editor)
         } else {
             removeAllActions()

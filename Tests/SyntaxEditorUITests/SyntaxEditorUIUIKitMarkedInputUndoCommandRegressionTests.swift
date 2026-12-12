@@ -179,6 +179,7 @@ extension SyntaxEditorUITests {
         let delegate = SyntaxEditorUITestInputDelegate()
         editor.insertText("!")
         let undoManager = try #require(editor.undoManager)
+        undoManager.levelsOfUndo = 7
         delegate.textDidChangeHandler = { _ in
             editor.inputDelegate = nil
             editor.update(model: next)
@@ -187,6 +188,7 @@ extension SyntaxEditorUITests {
         undoManager.undo()
         #expect(editor.model === next)
         #expect(!undoManager.canRedo)
+        #expect(editor.undoManager?.levelsOfUndo == 7)
     }
 
     @Test("An edit in a new document cannot inherit the pending redo action")

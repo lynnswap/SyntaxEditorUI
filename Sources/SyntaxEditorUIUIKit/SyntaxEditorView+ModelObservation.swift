@@ -95,7 +95,9 @@ extension SyntaxEditorView {
             commandEngine.invalidateTransientState()
             let change = model.latestTextChange
             // Undo ranges and composition belong to the text this view edited.
-            guardedUndoManager = guardedUndoManager.discardingEdits(for: self)
+            guardedUndoManager = guardedUndoManager.discardingEdits(
+                for: self, replacingDocument: change?.kind == .wholeDocumentReplacement
+            )
             let previousSelection = selectedRange
             // The highlighter may only patch its previous result when the
             // storage went through the same single edit.
