@@ -73,8 +73,10 @@ package final class LineMetricsIndex {
 
     package func estimatedWrappedLineCount(maxColumnsPerLine: Int) -> Int {
         let maxColumnsPerLine = max(1, maxColumnsPerLine)
-        return lineColumns.reduce(0) { total, columns in
-            total + max(1, Int(ceil(Double(columns) / Double(maxColumnsPerLine))))
+        return columnCounts.reduce(0) { total, entry in
+            let (columns, count) = entry
+            let lines = 1 + max(0, columns - 1) / maxColumnsPerLine
+            return total + count * lines
         }
     }
 }

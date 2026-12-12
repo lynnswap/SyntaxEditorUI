@@ -489,12 +489,15 @@ struct SyntaxEditorCoreTests {
         #expect(index.horizontalDocumentWidth(columnWidth: 1, textContainerInset: 0, lineFragmentPadding: 0) == 9)
 
         let maxLineRange = (source as NSString).range(of: "wide-line")
-        apply(SyntaxEditorTextChange.Replacement(range: maxLineRange, replacement: "w"))
+        apply(SyntaxEditorTextChange.Replacement(range: maxLineRange, replacement: "\t"))
+        #expect(index.estimatedWrappedLineCount(maxColumnsPerLine: 3) == 6)
         #expect(index.horizontalDocumentWidth(columnWidth: 1, textContainerInset: 0, lineFragmentPadding: 0) == 6)
 
         let pasteLocation = source.utf16.count
         apply(SyntaxEditorTextChange.Replacement(range: NSRange(location: pasteLocation, length: 0), replacement: "\n1234567890"))
         #expect(index.horizontalDocumentWidth(columnWidth: 1, textContainerInset: 0, lineFragmentPadding: 0) == 10)
+        #expect(index.lineOffsets.lineStartOffset(at: 3) == pasteLocation + 1)
+        #expect(index.lineOffsets.totalUTF16Length == source.utf16.count)
         #expect(index.fullRebuildCount == initialRebuildCount)
     }
 

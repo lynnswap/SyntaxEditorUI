@@ -67,9 +67,7 @@ package final class LineOffsetTable {
         let lower = min(max(0, range.lowerBound), lineLengths.count)
         let upper = min(max(lower, range.upperBound), lineLengths.count)
         let replacements = replacementLengths.isEmpty ? [0] : replacementLengths
-        if upper - lower == 1,
-           replacements.count == 1,
-           lineLengths.indices.contains(lower) {
+        if upper - lower == 1, replacements.count == 1 {
             let delta = replacements[0] - lineLengths[lower]
             lineLengths[lower] = replacements[0]
             prefixTree.add(delta, at: lower)
@@ -77,9 +75,6 @@ package final class LineOffsetTable {
         }
 
         lineLengths.replaceSubrange(lower..<upper, with: replacements)
-        if lineLengths.isEmpty {
-            lineLengths = [0]
-        }
         prefixTree = PrefixSumTree(values: lineLengths)
     }
 
@@ -121,13 +116,16 @@ package final class LineOffsetTable {
 
 private struct PrefixSumTree {
     private var tree: [Int]
-    private(set) var count: Int
+    private var count: Int { tree.count - 1 }
 
     init(values: [Int]) {
-        count = values.count
-        tree = Array(repeating: 0, count: values.count + 1)
-        for (index, value) in values.enumerated() {
-            add(value, at: index)
+        tree = [0] + values
+        // In ascending order each Fenwick node already includes its children.
+        for index in 1..<tree.count {
+            let parent = index + (index & -index)
+            if parent < tree.count {
+                tree[parent] += tree[index]
+            }
         }
     }
 
