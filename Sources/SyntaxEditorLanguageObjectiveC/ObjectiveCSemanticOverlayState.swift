@@ -2,15 +2,9 @@ import Foundation
 import SyntaxEditorCoreTypes
 import SyntaxEditorLanguageSupport
 
-package typealias ObjectiveCRangeKey = SyntaxOverlayRangeKey
-package typealias ObjectiveCTokenKey = SyntaxOverlayTokenKey
-package typealias ObjectiveCSyntaxIDMask = SyntaxOverlaySyntaxIDMask
-
 package struct ObjectiveCSemanticOverlayState: SyntaxOverlayState {
     var index: ObjectiveCSemanticIndex?
 }
-
-package typealias ObjectiveCSemanticOverlayResult = SyntaxOverlayResult
 
 struct ObjectiveCSemanticIndexSignature {
     let fingerprint: Int

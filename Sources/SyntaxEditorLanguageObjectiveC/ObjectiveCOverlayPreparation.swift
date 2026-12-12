@@ -82,14 +82,14 @@ struct ObjectiveCIndexedToken {
 struct ObjectiveCTokenIndex {
     let identifierTokens: [ObjectiveCIndexedToken]
     private let declarationOtherIdentifierRanges: [NSRange]
-    private let propertyKeywordRangeKeys: Set<ObjectiveCRangeKey>
-    private let identifierRangeKeys: Set<ObjectiveCRangeKey>
+    private let propertyKeywordRangeKeys: Set<NSRange>
+    private let identifierRangeKeys: Set<NSRange>
 
     init(tokens: [SyntaxEditorHighlighting.Token], source: NSString) {
         var identifierTokens: [ObjectiveCIndexedToken] = []
         var declarationOtherIdentifierRanges: [NSRange] = []
-        var propertyKeywordRangeKeys = Set<ObjectiveCRangeKey>()
-        var identifierRangeKeys = Set<ObjectiveCRangeKey>()
+        var propertyKeywordRangeKeys = Set<NSRange>()
+        var identifierRangeKeys = Set<NSRange>()
         identifierTokens.reserveCapacity(tokens.count)
         declarationOtherIdentifierRanges.reserveCapacity(tokens.count / 12)
 
@@ -101,12 +101,12 @@ struct ObjectiveCTokenIndex {
             }
             if token.range.length == "@property".utf16.count,
                source.substring(with: token.range) == "@property" {
-                propertyKeywordRangeKeys.insert(ObjectiveCRangeKey(token.range))
+                propertyKeywordRangeKeys.insert(token.range)
             }
             guard ObjectiveCFileSymbolIndex.isIdentifierRange(token.range, in: source) else {
                 continue
             }
-            identifierRangeKeys.insert(ObjectiveCRangeKey(token.range))
+            identifierRangeKeys.insert(token.range)
             let indexedToken = ObjectiveCIndexedToken(range: token.range, syntaxID: token.syntaxID)
             identifierTokens.append(indexedToken)
             if token.syntaxID == .declarationOther {
@@ -143,11 +143,11 @@ struct ObjectiveCTokenIndex {
     }
 
     func containsPropertyKeywordRange(_ range: NSRange) -> Bool {
-        propertyKeywordRangeKeys.contains(ObjectiveCRangeKey(range))
+        propertyKeywordRangeKeys.contains(range)
     }
 
     func containsIdentifierRange(_ range: NSRange) -> Bool {
-        identifierRangeKeys.contains(ObjectiveCRangeKey(range))
+        identifierRangeKeys.contains(range)
     }
 
     private func lowerBoundForDeclarationOtherIdentifier(location: Int) -> Int {

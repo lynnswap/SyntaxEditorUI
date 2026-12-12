@@ -30,10 +30,10 @@ extension ObjectiveCSyntaxOverlayTokenProvider {
         }
 
         let indexRange = preparesFullIndex ? nil : targetRange
-        var syntaxIDsByRange: [ObjectiveCRangeKey: ObjectiveCSyntaxIDMask] = [:]
+        var syntaxIDsByRange: [NSRange: SyntaxOverlaySyntaxIDMask] = [:]
         for token in tokens where token.language == .objectiveC || token.language == nil {
-            syntaxIDsByRange[ObjectiveCRangeKey(token.range), default: []]
-                .formUnion(ObjectiveCSyntaxIDMask(syntaxID: token.syntaxID))
+            syntaxIDsByRange[token.range, default: []]
+                .formUnion(SyntaxOverlaySyntaxIDMask(syntaxID: token.syntaxID))
         }
         let preprocessorRanges = tokens.compactMap { token -> NSRange? in
             guard (token.language == .objectiveC || token.language == nil),
@@ -51,7 +51,7 @@ extension ObjectiveCSyntaxOverlayTokenProvider {
         preservedOverlayTokens.reserveCapacity(tokens.count / 4)
 
         for token in tokens {
-            let syntaxIDs = syntaxIDsByRange[ObjectiveCRangeKey(token.range)] ?? []
+            let syntaxIDs = syntaxIDsByRange[token.range] ?? []
             let preparesTokenForIndex = indexRange.map {
                 rangesIntersect(token.range, $0)
             } ?? true
@@ -314,12 +314,12 @@ extension ObjectiveCSyntaxOverlayTokenProvider {
     }
 
     static func deduplicated(_ tokens: [SyntaxEditorHighlighting.Token]) -> [SyntaxEditorHighlighting.Token] {
-        var seen = Set<ObjectiveCTokenKey>()
+        var seen = Set<SyntaxOverlayTokenKey>()
         var unique: [SyntaxEditorHighlighting.Token] = []
         unique.reserveCapacity(tokens.count)
 
         for token in tokens {
-            let key = ObjectiveCTokenKey(token)
+            let key = SyntaxOverlayTokenKey(token)
             guard seen.insert(key).inserted else { continue }
             unique.append(token)
         }

@@ -32,22 +32,12 @@ package protocol SyntaxOverlayProvider {
     ) -> SyntaxOverlayResult
 }
 
-package struct SyntaxOverlayRangeKey: Hashable {
-    package let location: Int
-    package let length: Int
-
-    package init(_ range: NSRange) {
-        location = range.location
-        length = range.length
-    }
-}
-
 package struct SyntaxOverlayTokenKey: Hashable {
-    package let range: SyntaxOverlayRangeKey
+    package let range: NSRange
     package let rawCaptureName: String
 
     package init(_ token: SyntaxEditorHighlighting.Token) {
-        range = SyntaxOverlayRangeKey(token.range)
+        range = token.range
         rawCaptureName = token.rawCaptureName
     }
 }

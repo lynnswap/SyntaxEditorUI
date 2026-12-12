@@ -14,9 +14,9 @@ private struct ObjectiveCTreeSymbolFacts {
     var propertyDeclarations: [(name: String, range: NSRange)] = []
     var fileScopeVariableDeclarations: [(name: String, range: NSRange)] = []
     var ivarDeclarations: [(name: String, range: NSRange)] = []
-    var selfMemberNameRangeKeys = Set<ObjectiveCRangeKey>()
+    var selfMemberNameRangeKeys = Set<NSRange>()
     var selfMemberCandidates: [(member: String, fieldRange: NSRange)] = []
-    var selfChainMemberNameRangeKeys = Set<ObjectiveCRangeKey>()
+    var selfChainMemberNameRangeKeys = Set<NSRange>()
     var selfChainCandidates: [(firstMember: String, fieldRange: NSRange)] = []
 }
 
@@ -28,14 +28,14 @@ struct ObjectiveCFileSymbolIndex {
     private let fileScopeVariables: Set<String>
     private let ivars: Set<String>
     private let allowsHeaderBackedSelfMembers: Bool
-    private let typeDeclarationNameRangeKeys: Set<ObjectiveCRangeKey>
-    private let propertyDeclarationNameRangeKeys: Set<ObjectiveCRangeKey>
-    private let fileScopeVariableDeclarationNameRangeKeys: Set<ObjectiveCRangeKey>
-    private let ivarDeclarationNameRangeKeys: Set<ObjectiveCRangeKey>
-    private let shadowedVariableRangeKeys: Set<ObjectiveCRangeKey>
-    private let selfMemberNameRangeKeys: Set<ObjectiveCRangeKey>
-    private let selfChainMemberNameRangeKeys: Set<ObjectiveCRangeKey>
-    private let selfMemberAccessOperatorRangeKeys: Set<ObjectiveCRangeKey>
+    private let typeDeclarationNameRangeKeys: Set<NSRange>
+    private let propertyDeclarationNameRangeKeys: Set<NSRange>
+    private let fileScopeVariableDeclarationNameRangeKeys: Set<NSRange>
+    private let ivarDeclarationNameRangeKeys: Set<NSRange>
+    private let shadowedVariableRangeKeys: Set<NSRange>
+    private let selfMemberNameRangeKeys: Set<NSRange>
+    private let selfChainMemberNameRangeKeys: Set<NSRange>
+    private let selfMemberAccessOperatorRangeKeys: Set<NSRange>
 
     init?(
         source: NSString,
@@ -135,7 +135,7 @@ struct ObjectiveCFileSymbolIndex {
                 localProperties: localProperties,
                 allowsHeaderBackedMembers: allowsHeaderBackedSelfMembers
             ) {
-            selfMemberNameRangeKeys.insert(ObjectiveCRangeKey(candidate.fieldRange))
+            selfMemberNameRangeKeys.insert(candidate.fieldRange)
         }
 
         var selfChainMemberNameRangeKeys = treeFacts.selfChainMemberNameRangeKeys
@@ -145,7 +145,7 @@ struct ObjectiveCFileSymbolIndex {
                 localProperties: localProperties,
                 allowsHeaderBackedMembers: allowsHeaderBackedSelfMembers
             ) {
-            selfChainMemberNameRangeKeys.insert(ObjectiveCRangeKey(candidate.fieldRange))
+            selfChainMemberNameRangeKeys.insert(candidate.fieldRange)
         }
 
         for token in tokenIndex.identifierTokens {
@@ -159,7 +159,7 @@ struct ObjectiveCFileSymbolIndex {
                 allowsHeaderBackedMembers: allowsHeaderBackedSelfMembers
             ),
                ObjectiveCSyntaxOverlayTokenProvider.isSelfMemberName(token.range, in: source) {
-                selfMemberNameRangeKeys.insert(ObjectiveCRangeKey(token.range))
+                selfMemberNameRangeKeys.insert(token.range)
                 continue
             }
             if ObjectiveCSyntaxOverlayTokenProvider.isMemberNameInKnownSelfChain(
@@ -168,7 +168,7 @@ struct ObjectiveCFileSymbolIndex {
                 localProperties: localProperties,
                 allowsHeaderBackedMembers: allowsHeaderBackedSelfMembers
             ) {
-                selfChainMemberNameRangeKeys.insert(ObjectiveCRangeKey(token.range))
+                selfChainMemberNameRangeKeys.insert(token.range)
             }
         }
 
@@ -179,10 +179,10 @@ struct ObjectiveCFileSymbolIndex {
         self.fileScopeVariables = fileScopeVariables
         self.ivars = ivars
         self.allowsHeaderBackedSelfMembers = allowsHeaderBackedSelfMembers
-        self.typeDeclarationNameRangeKeys = Set(typeDeclarations.map { ObjectiveCRangeKey($0.range) })
-        self.propertyDeclarationNameRangeKeys = Set(propertyDeclarations.map { ObjectiveCRangeKey($0.range) })
-        self.fileScopeVariableDeclarationNameRangeKeys = Set(fileScopeVariableDeclarations.map { ObjectiveCRangeKey($0.range) })
-        self.ivarDeclarationNameRangeKeys = Set(ivarDeclarations.map { ObjectiveCRangeKey($0.range) })
+        self.typeDeclarationNameRangeKeys = Set(typeDeclarations.map(\.range))
+        self.propertyDeclarationNameRangeKeys = Set(propertyDeclarations.map(\.range))
+        self.fileScopeVariableDeclarationNameRangeKeys = Set(fileScopeVariableDeclarations.map(\.range))
+        self.ivarDeclarationNameRangeKeys = Set(ivarDeclarations.map(\.range))
         self.shadowedVariableRangeKeys = shadowedVariableRangeKeys
         self.selfMemberNameRangeKeys = selfMemberNameRangeKeys
         self.selfChainMemberNameRangeKeys = selfChainMemberNameRangeKeys
@@ -200,14 +200,14 @@ struct ObjectiveCFileSymbolIndex {
         fileScopeVariables: Set<String>,
         ivars: Set<String>,
         allowsHeaderBackedSelfMembers: Bool,
-        typeDeclarationNameRangeKeys: Set<ObjectiveCRangeKey>,
-        propertyDeclarationNameRangeKeys: Set<ObjectiveCRangeKey>,
-        fileScopeVariableDeclarationNameRangeKeys: Set<ObjectiveCRangeKey>,
-        ivarDeclarationNameRangeKeys: Set<ObjectiveCRangeKey>,
-        shadowedVariableRangeKeys: Set<ObjectiveCRangeKey>,
-        selfMemberNameRangeKeys: Set<ObjectiveCRangeKey>,
-        selfChainMemberNameRangeKeys: Set<ObjectiveCRangeKey>,
-        selfMemberAccessOperatorRangeKeys: Set<ObjectiveCRangeKey>
+        typeDeclarationNameRangeKeys: Set<NSRange>,
+        propertyDeclarationNameRangeKeys: Set<NSRange>,
+        fileScopeVariableDeclarationNameRangeKeys: Set<NSRange>,
+        ivarDeclarationNameRangeKeys: Set<NSRange>,
+        shadowedVariableRangeKeys: Set<NSRange>,
+        selfMemberNameRangeKeys: Set<NSRange>,
+        selfChainMemberNameRangeKeys: Set<NSRange>,
+        selfMemberAccessOperatorRangeKeys: Set<NSRange>
     ) {
         self.localTypes = localTypes
         self.localFunctions = localFunctions
@@ -293,11 +293,11 @@ struct ObjectiveCFileSymbolIndex {
     }
 
     func containsTypeDeclarationNameRange(_ range: NSRange) -> Bool {
-        typeDeclarationNameRangeKeys.contains(ObjectiveCRangeKey(range))
+        typeDeclarationNameRangeKeys.contains(range)
     }
 
     func containsPropertyDeclarationNameRange(_ range: NSRange) -> Bool {
-        propertyDeclarationNameRangeKeys.contains(ObjectiveCRangeKey(range))
+        propertyDeclarationNameRangeKeys.contains(range)
     }
 
     func containsFileScopeVariableName(_ name: String) -> Bool {
@@ -305,7 +305,7 @@ struct ObjectiveCFileSymbolIndex {
     }
 
     func containsFileScopeVariableDeclarationNameRange(_ range: NSRange) -> Bool {
-        fileScopeVariableDeclarationNameRangeKeys.contains(ObjectiveCRangeKey(range))
+        fileScopeVariableDeclarationNameRangeKeys.contains(range)
     }
 
     func containsIvarName(_ name: String) -> Bool {
@@ -313,11 +313,11 @@ struct ObjectiveCFileSymbolIndex {
     }
 
     func containsIvarDeclarationNameRange(_ range: NSRange) -> Bool {
-        ivarDeclarationNameRangeKeys.contains(ObjectiveCRangeKey(range))
+        ivarDeclarationNameRangeKeys.contains(range)
     }
 
     func containsShadowedVariableRange(_ range: NSRange) -> Bool {
-        shadowedVariableRangeKeys.contains(ObjectiveCRangeKey(range))
+        shadowedVariableRangeKeys.contains(range)
     }
 
     func containsLocalMacroName(_ name: String) -> Bool {
@@ -325,11 +325,11 @@ struct ObjectiveCFileSymbolIndex {
     }
 
     func containsSelfMemberNameRange(_ range: NSRange) -> Bool {
-        selfMemberNameRangeKeys.contains(ObjectiveCRangeKey(range))
+        selfMemberNameRangeKeys.contains(range)
     }
 
     func containsSelfChainMemberNameRange(_ range: NSRange) -> Bool {
-        selfChainMemberNameRangeKeys.contains(ObjectiveCRangeKey(range))
+        selfChainMemberNameRangeKeys.contains(range)
     }
 
     func mutationTouchesSelfMemberAccessOperator(_ mutation: SyntaxEditorTextChange.Replacement) -> Bool {
@@ -364,14 +364,13 @@ struct ObjectiveCFileSymbolIndex {
     }
 
     private static func shiftedRangeKeys(
-        _ keys: Set<ObjectiveCRangeKey>,
+        _ keys: Set<NSRange>,
         by mutation: SyntaxEditorTextChange.Replacement,
         sourceUTF16Length nextSourceUTF16Length: Int
-    ) -> Set<ObjectiveCRangeKey>? {
-        var shifted = Set<ObjectiveCRangeKey>()
+    ) -> Set<NSRange>? {
+        var shifted = Set<NSRange>()
         shifted.reserveCapacity(keys.count)
-        for key in keys {
-            let range = NSRange(location: key.location, length: key.length)
+        for range in keys {
             guard let shiftedRange = shiftedRange(
                 range,
                 by: mutation,
@@ -379,26 +378,25 @@ struct ObjectiveCFileSymbolIndex {
             ) else {
                 return nil
             }
-            shifted.insert(ObjectiveCRangeKey(shiftedRange))
+            shifted.insert(shiftedRange)
         }
         return shifted
     }
 
     private static func memberAccessOperatorRangeKeys(
-        before fieldRangeKeys: Set<ObjectiveCRangeKey>,
+        before fieldRangeKeys: Set<NSRange>,
         in source: NSString
-    ) -> Set<ObjectiveCRangeKey> {
-        var operatorRangeKeys = Set<ObjectiveCRangeKey>()
+    ) -> Set<NSRange> {
+        var operatorRangeKeys = Set<NSRange>()
         operatorRangeKeys.reserveCapacity(fieldRangeKeys.count)
-        for key in fieldRangeKeys {
-            let range = NSRange(location: key.location, length: key.length)
+        for range in fieldRangeKeys {
             guard let operatorRange = ObjectiveCSyntaxOverlayTokenProvider.memberAccessOperatorRange(
                 before: range,
                 in: source
             ) else {
                 continue
             }
-            operatorRangeKeys.insert(ObjectiveCRangeKey(operatorRange))
+            operatorRangeKeys.insert(operatorRange)
         }
         return operatorRangeKeys
     }
@@ -1154,12 +1152,12 @@ struct ObjectiveCFileSymbolIndex {
         source: NSString,
         shadowedNames: Set<String>,
         nonCodeRangeIndex: ObjectiveCNonCodeRangeIndex
-    ) -> Set<ObjectiveCRangeKey> {
+    ) -> Set<NSRange> {
         guard !shadowedNames.isEmpty else {
             return []
         }
 
-        var ranges = Set<ObjectiveCRangeKey>()
+        var ranges = Set<NSRange>()
         let string = source as String
         for scope in functionLikeScopes(in: source) {
             var parameterShadowStarts: [String: Int] = [:]
@@ -1205,7 +1203,7 @@ struct ObjectiveCFileSymbolIndex {
                 else {
                     continue
                 }
-                ranges.insert(ObjectiveCRangeKey(matchRange))
+                ranges.insert(matchRange)
             }
         }
         return ranges
@@ -2078,7 +2076,7 @@ struct ObjectiveCFileSymbolIndex {
         let searchableDeclaration = declaration.substring(with: searchRange) + ";"
         if let match = propertyNameBeforeTrailingAttributesRegex.firstMatch(
             in: searchableDeclaration,
-            range: NSRange(location: 0, length: (searchableDeclaration as NSString).length)
+            range: NSRange(location: 0, length: searchableDeclaration.utf16.count)
         ) {
             let range = match.range(at: 1)
             if range.location != NSNotFound,

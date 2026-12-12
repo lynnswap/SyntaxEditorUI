@@ -958,7 +958,7 @@ final class HighlightSession {
                 let startGeneration = editGeneration
                 let mergeTaskID = nextMonolithicMergeTaskID
                 nextMonolithicMergeTaskID += 1
-                let fullRange = NSRange(location: 0, length: (layeredSource as NSString).length)
+                let fullRange = NSRange(location: 0, length: layeredSource.utf16.count)
                 // Passes receive base-plane tokens only and re-derive every
                 // overlay: feeding stale overlays back in tripped the ObjC
                 // provider's preservation heuristics into keeping shifted
@@ -1007,7 +1007,7 @@ final class HighlightSession {
                 if let refresh { refreshDebt.insert(refresh) }
                 return refresh
             }
-            let sourceLength = (layeredSource as NSString).length
+            let sourceLength = layeredSource.utf16.count
             guard sourceLength > 0,
                   let chunk = semanticDebt.popChunk(
                       near: chunkHint,
@@ -1165,10 +1165,10 @@ final class HighlightSession {
     private static func deduplicatedSortedTokens(
         _ tokens: [SyntaxEditorHighlighting.Token]
     ) -> [SyntaxEditorHighlighting.Token] {
-        var seen = Set<TokenIdentity>()
+        var seen = Set<SyntaxEditorHighlighting.Token>()
         var unique: [SyntaxEditorHighlighting.Token] = []
         unique.reserveCapacity(tokens.count)
-        for token in tokens where seen.insert(TokenIdentity(token)).inserted {
+        for token in tokens where seen.insert(token).inserted {
             unique.append(token)
         }
         return unique.enumerated().sorted {
@@ -1180,24 +1180,6 @@ final class HighlightSession {
             }
             return $0.offset < $1.offset
         }.map(\.element)
-    }
-
-    private struct TokenIdentity: Hashable {
-        let location: Int
-        let length: Int
-        let syntaxID: EditorSourceSyntax.ID
-        let language: SyntaxLanguage?
-        let rawCaptureName: String
-        let isSemanticOverlay: Bool
-
-        init(_ token: SyntaxEditorHighlighting.Token) {
-            location = token.range.location
-            length = token.range.length
-            syntaxID = token.syntaxID
-            language = token.language
-            rawCaptureName = token.rawCaptureName
-            isSemanticOverlay = token.isSemanticOverlay
-        }
     }
 
     /// Cancelled results are dropped before the phase streams yield them; carry

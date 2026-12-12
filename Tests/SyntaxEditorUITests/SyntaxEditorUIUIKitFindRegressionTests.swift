@@ -104,7 +104,7 @@ extension SyntaxEditorUITests {
             queryString: "e",
             compareOptions: [.diacriticInsensitive],
             wordMatchMethod: .contains
-        ) == [NSRange(location: 0, length: (composedSource as NSString).length)])
+        ) == [NSRange(location: 0, length: composedSource.utf16.count)])
 
         #expect(SyntaxEditorFindCoordinator.searchRanges(
             in: "é éclair 変数 変数名",

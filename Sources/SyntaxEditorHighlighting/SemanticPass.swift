@@ -336,7 +336,7 @@ package final class CSSSemanticPass: SemanticPass {
     ) -> (tokens: [SyntaxEditorHighlighting.Token], isCancelled: Bool) {
         if let rawTextRegionsProvider {
             let regions = rawTextRegionsProvider(source)
-            state = State(regions: regions, sourceUTF16Length: (source as NSString).length)
+            state = State(regions: regions, sourceUTF16Length: source.utf16.count)
             return (
                 CSSSyntaxOverlayTokenProvider.mergingOverlayTokens(
                     tokens: tokens,

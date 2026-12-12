@@ -124,7 +124,7 @@ package enum ObjectiveCSyntaxOverlayTokenProvider: SyntaxOverlayProvider {
         rootNode: Node? = nil,
         refreshRange: NSRange? = nil,
         state: inout ObjectiveCSemanticOverlayState?
-    ) -> ObjectiveCSemanticOverlayResult {
+    ) -> SyntaxOverlayResult {
         mergingOverlayResult(
             tokens: tokens,
             source: source,
@@ -143,11 +143,11 @@ package enum ObjectiveCSyntaxOverlayTokenProvider: SyntaxOverlayProvider {
         mutation: SyntaxEditorTextChange.Replacement?,
         tokenPrefixMaxUpperBounds: [Int]? = nil,
         state: inout ObjectiveCSemanticOverlayState?
-    ) -> ObjectiveCSemanticOverlayResult {
+    ) -> SyntaxOverlayResult {
         let nsSource = source as NSString
         guard nsSource.length > 0 else {
             state = nil
-            return ObjectiveCSemanticOverlayResult(
+            return SyntaxOverlayResult(
                 tokens: preparedOverlayInput(from: tokens, source: nsSource, targetRange: nil).baseTokensForIndex,
                 refreshRangeOverride: nil,
                 isCancelled: false
@@ -232,7 +232,7 @@ package enum ObjectiveCSyntaxOverlayTokenProvider: SyntaxOverlayProvider {
                 rootNode: rootNode,
                 allowsCancellation: true
             ) else {
-                return ObjectiveCSemanticOverlayResult(
+                return SyntaxOverlayResult(
                     tokens: tokens,
                     refreshRangeOverride: nil,
                     isCancelled: true
@@ -252,7 +252,7 @@ package enum ObjectiveCSyntaxOverlayTokenProvider: SyntaxOverlayProvider {
         }
 
         guard !Task.isCancelled else {
-            return ObjectiveCSemanticOverlayResult(
+            return SyntaxOverlayResult(
                 tokens: tokens,
                 refreshRangeOverride: nil,
                 isCancelled: true
@@ -268,7 +268,7 @@ package enum ObjectiveCSyntaxOverlayTokenProvider: SyntaxOverlayProvider {
             index: semanticIndex.fileSymbols,
             targetRange: targetRange
         ) else {
-            return ObjectiveCSemanticOverlayResult(
+            return SyntaxOverlayResult(
                 tokens: tokens,
                 refreshRangeOverride: nil,
                 isCancelled: true
@@ -308,7 +308,7 @@ package enum ObjectiveCSyntaxOverlayTokenProvider: SyntaxOverlayProvider {
             )
         }
         state = ObjectiveCSemanticOverlayState(index: semanticIndex)
-        return ObjectiveCSemanticOverlayResult(
+        return SyntaxOverlayResult(
             tokens: mergedTokens,
             refreshRangeOverride: targetRange,
             isCancelled: false

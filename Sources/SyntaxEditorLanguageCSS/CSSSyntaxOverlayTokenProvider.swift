@@ -167,7 +167,7 @@ package enum CSSSyntaxOverlayTokenProvider {
                 continue
             }
 
-            let keywordEnd = min(location + (keyword as NSString).length, source.length)
+            let keywordEnd = min(location + keyword.utf16.count, source.length)
             let statementEnd = locationAfterStatement(at: location, in: source)
             let blockOpen = findBlockOpen(after: location, in: source)
             let preludeEnd = blockOpen.map { min($0, statementEnd) } ?? statementEnd
@@ -210,7 +210,7 @@ package enum CSSSyntaxOverlayTokenProvider {
 
             if matchesScopeAtRule(at: location, in: source),
                let preludeRange = trimmedRange(
-                   location: min(location + ("@scope" as NSString).length, source.length),
+                   location: min(location + "@scope".utf16.count, source.length),
                    upperBound: blockOpen,
                    in: source
                ) {
@@ -240,7 +240,7 @@ package enum CSSSyntaxOverlayTokenProvider {
             }
 
             let blockOpen = findBlockOpen(after: location, in: source)
-            let preludeStart = min(location + ("@container" as NSString).length, source.length)
+            let preludeStart = min(location + "@container".utf16.count, source.length)
             let preludeEnd = blockOpen ?? locationAfterStatement(at: location, in: source)
             tokens.append(SourceLocalOverlayToken(
                 range: NSRange(location: location, length: preludeStart - location),
@@ -264,7 +264,7 @@ package enum CSSSyntaxOverlayTokenProvider {
                     excluding: excludedRanges
                 ))
             }
-            location = blockOpen.map { $0 + 1 } ?? max(location + ("@container" as NSString).length, preludeEnd)
+            location = blockOpen.map { $0 + 1 } ?? max(location + "@container".utf16.count, preludeEnd)
         }
         return tokens
     }
@@ -299,7 +299,7 @@ package enum CSSSyntaxOverlayTokenProvider {
                 continue
             }
 
-            let keywordEnd = min(location + ("@keyframes" as NSString).length, source.length)
+            let keywordEnd = min(location + "@keyframes".utf16.count, source.length)
             let nameStart = locationAfterSkippingWhitespaceAndComments(at: keywordEnd, in: source)
             guard nameStart < source.length,
                   isCSSIdentifierStart(at: nameStart, upperBound: source.length, source: source)
@@ -569,7 +569,7 @@ package enum CSSSyntaxOverlayTokenProvider {
                 continue
             }
 
-            let keywordLength = (keyword as NSString).length
+            let keywordLength = keyword.utf16.count
             if let blockOpen = findBlockOpen(after: location, in: source) {
                 ranges.append(NSRange(location: location, length: blockOpen - location))
                 location = blockOpen + 1
@@ -915,7 +915,7 @@ package enum CSSSyntaxOverlayTokenProvider {
                    let nestedScan = collectNestedSelectorRanges(inBlockOpenedAt: nestedOpen, source: source) {
                     if matchesScopeAtRule(at: location, in: source),
                        let preludeRange = trimmedRange(
-                           location: min(location + ("@scope" as NSString).length, source.length),
+                           location: min(location + "@scope".utf16.count, source.length),
                            upperBound: nestedOpen,
                            in: source
                        ) {
@@ -977,7 +977,7 @@ package enum CSSSyntaxOverlayTokenProvider {
                           let nestedScan = collectNestedSelectorRanges(inBlockOpenedAt: nestedOpen, source: source) {
                     if matchesScopeAtRule(at: location, in: source),
                        let preludeRange = trimmedRange(
-                           location: min(location + ("@scope" as NSString).length, source.length),
+                           location: min(location + "@scope".utf16.count, source.length),
                            upperBound: nestedOpen,
                            in: source
                        ) {
@@ -1118,7 +1118,7 @@ package enum CSSSyntaxOverlayTokenProvider {
     }
 
     private static func matches(_ keyword: String, at location: Int, in source: NSString) -> Bool {
-        let length = (keyword as NSString).length
+        let length = keyword.utf16.count
         guard location >= 0,
               location + length <= source.length,
               source.substring(with: NSRange(location: location, length: length)).lowercased() == keyword

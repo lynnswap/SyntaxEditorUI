@@ -373,7 +373,7 @@ private enum HighlightBenchmarkRunner {
             }
 
             currentSource = nextSource
-            caret += (insertion as NSString).length
+            caret += insertion.utf16.count
             revision += 1
         }
         if stoppedMeasurement == false {
@@ -500,7 +500,7 @@ private enum HighlightBenchmarkRunner {
         refreshRanges: [NSRange]
     ) {
         let refreshRange = unionRefreshRange(refreshRanges)
-        benchmark.measurement(HighlightBenchmarkMetrics.utf16Length, (source as NSString).length)
+        benchmark.measurement(HighlightBenchmarkMetrics.utf16Length, source.utf16.count)
         benchmark.measurement(HighlightBenchmarkMetrics.lineCount, sourceLineCount(source))
         benchmark.measurement(HighlightBenchmarkMetrics.tokenCount, tokenCount)
         benchmark.measurement(HighlightBenchmarkMetrics.refreshLocation, refreshRange.location)
@@ -918,7 +918,7 @@ private func insertingTypingBenchmark(
 }
 
 private func insertingAtMiddleLine(_ insertion: String, into source: String) -> String {
-    let utf16Length = (source as NSString).length
+    let utf16Length = source.utf16.count
     guard utf16Length > 0 else { return insertion }
     let nsSource = source as NSString
     let middle = utf16Length / 2
@@ -948,7 +948,7 @@ private func insertionPoint(in source: String, typeAfter: String?) -> Int {
             return markerRange.upperBound
         }
     }
-    return (source as NSString).length / 2
+    return source.utf16.count / 2
 }
 
 private func repeatedSource(_ source: String, count: Int) -> String {
