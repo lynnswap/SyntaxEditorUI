@@ -1211,6 +1211,24 @@ extension SyntaxHighlighterEngineTests {
         })
     }
 
+    @Test("Edits inside unsupported scripts stay masked and shift later injections")
+    func highlighterUpdatesMaskedHTMLScript() async throws {
+        let source = #"<script type="text/plain">old</script><script>const visible = 1;</script>"#
+        let range = (source as NSString).range(of: "old")
+        let mutation = SyntaxEditorTextChange.Replacement(range: range, replacement: "const hidden = 2;")
+        let updated = (source as NSString).replacingCharacters(in: range, with: mutation.replacement)
+        let engine = SyntaxHighlighterEngine()
+        _ = await engine.reset(source: source, language: .html)
+        let result = await engine.update(previousSource: source, source: updated, language: .html, mutation: mutation)
+        let fresh = await SyntaxHighlighterEngine().reset(source: updated, language: .html)
+
+        #expect(highlightTokensMatch(result.tokens, fresh.tokens))
+        #expect(result.tokens.contains {
+            tokenIntersects($0, range: (updated as NSString).range(of: "const", options: .backwards),
+                            syntaxID: .keyword, language: .javascript)
+        })
+    }
+
     @Test("SyntaxHighlighterEngine falls back when HTML tag edits can change injections")
     func highlighterResetsForHTMLInjectionBoundaryEdits() async throws {
         let source = "<script>const answer = 42;</script>"
