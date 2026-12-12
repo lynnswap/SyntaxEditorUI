@@ -128,6 +128,7 @@ extension SyntaxEditorView {
     enum Input {
         case typing
         case command
+        case undo(SyntaxEditorEdit)
         case marked(NSRange?)
         case commitComposition
     }
@@ -142,7 +143,10 @@ extension SyntaxEditorView {
             synchronizeBeforeEditing()
             return false
         }
-        let preservesCommandState = if case .command = input { true } else { false }
+        let preservesCommandState = switch input {
+        case .command, .undo: true
+        case .typing, .marked, .commitComposition: false
+        }
         let edits = edit.replacements
         guard !edits.isEmpty else {
             setSelectedRange(
@@ -158,7 +162,7 @@ extension SyntaxEditorView {
         let document = model
         let revision = model.textRevision
         let isComposition: Bool = switch input {
-        case .typing, .command: false
+        case .typing, .command, .undo: false
         case .marked, .commitComposition: true
         }
         isApplyingModel = true
@@ -191,7 +195,8 @@ extension SyntaxEditorView {
         lastAppliedDocumentRevision = change.textRevision
         currentSelectedRange = change.selectedRange
         if !isComposition {
-            registerUndo(for: edit, in: previousText, previousSelection: previousSelection)
+            let counterpart: SyntaxEditorEdit? = if case .undo(let original) = input { original } else { nil }
+            registerUndo(for: edit, in: previousText, previousSelection: previousSelection, reversing: counterpart)
         }
         syncTextLayoutSelection()
         updateTypingAttributes()
@@ -255,9 +260,16 @@ extension SyntaxEditorView {
         commit(edit, input: .command)
     }
 
-    func registerUndo(for edit: SyntaxEditorEdit, in source: String, previousSelection: NSRange) {
-        guardedUndoManager.register(edit, in: source, previousSelection: previousSelection, target: self) {
-            $0.applyCommandResult($1)
+    func registerUndo(
+        for edit: SyntaxEditorEdit,
+        in source: String,
+        previousSelection: NSRange,
+        reversing counterpart: SyntaxEditorEdit? = nil
+    ) {
+        guardedUndoManager.register(
+            edit, in: source, previousSelection: previousSelection, reversing: counterpart, target: self
+        ) {
+            $0.commit($1, input: .undo($2))
         }
     }
 

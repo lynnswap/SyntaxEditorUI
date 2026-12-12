@@ -189,6 +189,26 @@ extension SyntaxEditorUITests {
         #expect(!undoManager.canRedo)
     }
 
+    @Test("An edit in a new document cannot inherit the pending redo action")
+    @MainActor
+    func editNewDocumentDuringUndo() throws {
+        let editor = SyntaxEditorView(model: SyntaxEditorModel(language: .plainText))
+        let next = SyntaxEditorModel(language: .plainText)
+        let delegate = SyntaxEditorUITestInputDelegate()
+        editor.insertText("a")
+        let undoManager = try #require(editor.undoManager)
+        delegate.textWillChangeHandler = {
+            editor.inputDelegate = nil
+            editor.update(model: next)
+            editor.insertText("b")
+        }
+        editor.inputDelegate = delegate
+        undoManager.undo()
+        try #require(next.text == "b")
+        undoManager.redo()
+        #expect(!next.text.contains("a"))
+    }
+
     @Test("SyntaxEditorView handles iOS candidate alternative text input")
     @MainActor
     func syntaxEditorViewIOSHandlesCandidateAlternativeTextInput() {

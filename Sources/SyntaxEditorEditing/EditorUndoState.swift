@@ -40,26 +40,22 @@ package final class EditorUndoManager: UndoManager {
         }
     }
 
-    private var counterpart: SyntaxEditorEdit?
-    package var isApplyingEdit: Bool { counterpart != nil }
+    package var isApplyingEdit: Bool { isUndoing || isRedoing }
 
     package func register<Target: AnyObject>(
         _ edit: SyntaxEditorEdit,
         in source: String,
         previousSelection: NSRange,
+        reversing counterpart: SyntaxEditorEdit? = nil,
         target: Target,
-        apply: @escaping @MainActor (Target, SyntaxEditorEdit) -> Void
+        apply: @escaping @MainActor (Target, SyntaxEditorEdit, SyntaxEditorEdit) -> Void
     ) {
         // Register the reverse action at commit time, before the editor notifies
         // clients that may switch documents. A rejected edit never gets here.
         let inverse = counterpart ?? edit.inverse(in: source, selectedRange: previousSelection)
-        counterpart = nil
         guard inverse != edit else { return }
-        registerUndo(withTarget: target) { [weak self] target in
-            guard let self, self.allowsMutation() else { return }
-            self.counterpart = edit
-            defer { self.counterpart = nil }
-            apply(target, inverse)
+        registerUndo(withTarget: target) { target in
+            apply(target, inverse, edit)
         }
         if !isUndoing, !isRedoing {
             setActionName("Edit")

@@ -204,7 +204,7 @@
       }
     }
 
-    private func applyCommandResult(_ edit: SyntaxEditorEdit) {
+    private func applyCommandResult(_ edit: SyntaxEditorEdit, reversing counterpart: SyntaxEditorEdit? = nil) {
       guard model.isEditable else { return }
 
       guard lastAppliedDocumentRevision == model.textRevision else {
@@ -243,7 +243,7 @@
       let nextText = textView.string
       let change = model.commit(edit, resultingText: nextText)
       lastAppliedDocumentRevision = change.textRevision
-      registerUndo(for: edit, in: previousText, previousSelection: previousSelection)
+      registerUndo(for: edit, in: previousText, previousSelection: previousSelection, reversing: counterpart)
       prepareSyntaxHighlightRenderingForPendingTextChange(
         mutation: change.incrementalReplacement,
         source: nextText
@@ -257,9 +257,16 @@
       textView.didChangeTextNotification()
     }
 
-    private func registerUndo(for edit: SyntaxEditorEdit, in source: String, previousSelection: NSRange) {
-      guardedUndoManager.register(edit, in: source, previousSelection: previousSelection, target: self) {
-        $0.applyCommandResult($1)
+    private func registerUndo(
+      for edit: SyntaxEditorEdit,
+      in source: String,
+      previousSelection: NSRange,
+      reversing counterpart: SyntaxEditorEdit? = nil
+    ) {
+      guardedUndoManager.register(
+        edit, in: source, previousSelection: previousSelection, reversing: counterpart, target: self
+      ) {
+        $0.applyCommandResult($1, reversing: $2)
       }
     }
 
