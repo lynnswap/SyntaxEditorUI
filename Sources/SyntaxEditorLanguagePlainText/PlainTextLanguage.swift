@@ -7,7 +7,7 @@ package struct PlainTextLanguage: SyntaxLanguageSupport {
 
     package var treeSitterSupport: SyntaxLanguageTreeSitterSupport? { nil }
 
-    package func toggleComment(source: String, selection: NSRange) -> SyntaxLanguage.EditResult? {
+    package func toggleComment(source: String, selection: NSRange) -> SyntaxEditorEdit? {
         nil
     }
 

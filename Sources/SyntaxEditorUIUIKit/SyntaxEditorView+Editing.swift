@@ -15,6 +15,7 @@ extension SyntaxEditorView {
             return
         }
 
+        synchronizeBeforeEditing()
         let source = text
         let clampedRange = clampedTextRange(range, in: source)
 
@@ -36,10 +37,10 @@ extension SyntaxEditorView {
             length: 0
         )
 
-        commitTextReplacements(
-            [SyntaxEditorTextChange.Replacement(range: clampedRange, replacement: replacement)],
+        commit(SyntaxEditorEdit(
+            replacement: .init(range: clampedRange, replacement: replacement),
             selectedRange: nextSelection
-        )
+        ))
     }
 
     func replaceFindText(in range: NSRange, with replacement: String) {
@@ -60,6 +61,7 @@ extension SyntaxEditorView {
     ) -> Bool {
         guard model.isEditable else { return false }
 
+        synchronizeBeforeEditing()
         let source = text
         let ranges = SyntaxEditorFindCoordinator.searchRanges(
             in: source,
@@ -80,10 +82,10 @@ extension SyntaxEditorView {
             firstRange.location + replacement.utf16.count,
             nextTextLength
         )
-        commitTextReplacements(
-            edits,
+        commit(SyntaxEditorEdit(
+            replacements: edits,
             selectedRange: NSRange(location: selectionLocation, length: 0)
-        )
+        ))
         return true
     }
 
@@ -123,77 +125,78 @@ extension SyntaxEditorView {
         refreshKeyboardAccessoryState()
     }
 
-    func commitTextReplacements(
-        _ edits: [SyntaxEditorTextChange.Replacement],
-        selectedRange nextSelection: NSRange,
-        registersUndo: Bool = true,
-        preservesMarkedTextUndoAnchor: Bool = false,
-        preservesCommandState: Bool = false,
-        notifiesInputDelegate: Bool = true
-    ) {
+    enum Input {
+        case typing
+        case command
+        case marked(NSRange?)
+        case commitComposition
+    }
+
+    @discardableResult
+    func commit(_ edit: SyntaxEditorEdit, input: Input = .typing) -> Bool {
         guard model.isEditable else {
             refreshKeyboardAccessoryState()
-            return
+            return false
         }
-
+        guard lastAppliedDocumentRevision == model.textRevision else {
+            synchronizeBeforeEditing()
+            return false
+        }
+        let preservesCommandState = if case .command = input { true } else { false }
+        let edits = edit.replacements
         guard !edits.isEmpty else {
             setSelectedRange(
-                clampedTextRange(nextSelection),
+                edit.selectedRange,
                 preservesCommandState: preservesCommandState,
                 schedulesSelectionScroll: true
             )
-            applyMatchingBracketHighlight()
-            refreshKeyboardAccessoryState()
-            return
+            return true
         }
 
         let previousText = text
         let previousSelection = selectedRange
-
-        if registersUndo, !isApplyingUndoRedo {
-            registerUndoAction(
-                restore: EditorCommandEngine.UndoState(
-                    edits: SyntaxEditorModel.inverseReplacements(for: edits, in: previousText),
-                    selectedRange: previousSelection
-                ),
-                counterpart: EditorCommandEngine.UndoState(
-                    edits: edits,
-                    selectedRange: nextSelection
-                )
-            )
+        let document = model
+        let revision = model.textRevision
+        let isComposition: Bool = switch input {
+        case .typing, .command: false
+        case .marked, .commitComposition: true
         }
-
         isApplyingModel = true
-        if notifiesInputDelegate {
-            inputDelegate?.textWillChange(self)
-            inputDelegate?.selectionWillChange(self)
-        }
-
-        performWithoutUndoRegistration {
-            performRawEdits(
-                edits,
-                previousText: previousText,
-                preservesMarkedTextUndoAnchor: preservesMarkedTextUndoAnchor
-            )
-        }
-        let shouldDeferSelectionGeometry = shouldDeferSelectionGeometryForTextInputEdits(edits)
-
-        let change = model.commitTextReplacements(
-            edits,
-            selectedRange: nextSelection
-        )
-        guard let change else {
-            isApplyingModel = false
+        inputDelegate?.textWillChange(self)
+        inputDelegate?.selectionWillChange(self)
+        defer {
+            inputDelegate?.selectionDidChange(self)
+            inputDelegate?.textDidChange(self)
             refreshKeyboardAccessoryState()
-            return
         }
+
+        guard model === document, model.textRevision == revision else {
+            isApplyingModel = false
+            synchronizeBeforeEditing()
+            return false
+        }
+        performRawEdits(
+            edits,
+            previousText: previousText,
+            preservesMarkedTextUndoAnchor: isComposition
+        )
+        guard model === document, model.textRevision == revision else {
+            isApplyingModel = false
+            applyObservedModelChange(forceTextUpdate: true)
+            applyObservedSelection(model.selectedRange)
+            return false
+        }
+        let nextText = text
+        let change = model.commit(edit, resultingText: nextText)
         lastAppliedDocumentRevision = change.textRevision
-        let nextText = model.text
-        currentSelectedRange = clampedTextRange(nextSelection, in: nextText)
+        currentSelectedRange = change.selectedRange
+        if !isComposition {
+            registerUndo(for: edit, in: previousText, previousSelection: previousSelection)
+        }
         syncTextLayoutSelection()
         updateTypingAttributes()
         updateTextContainerForCurrentWrappingMode()
-        if shouldDeferSelectionGeometry {
+        if shouldDeferSelectionGeometryForTextInputEdits(edits) {
             scheduleScrollSelectionToVisibleIfNeeded()
         } else {
             layoutAndScrollSelectionForTextInputGeometry()
@@ -204,15 +207,14 @@ extension SyntaxEditorView {
             source: nextText,
             language: model.language,
             revision: change.textRevision,
-            mutation: Self.highlightMutation(change)
+            mutation: change.incrementalReplacement
         )
         handleSelectionDidChange(preservesCommandState: preservesCommandState)
-
-        if notifiesInputDelegate {
-            inputDelegate?.selectionDidChange(self)
-            inputDelegate?.textDidChange(self)
+        if case .marked(let range) = input {
+            markedRange = range
+            applyMarkedTextAttributes()
         }
-        refreshKeyboardAccessoryState()
+        return true
     }
 
     private func shouldDeferSelectionGeometryForTextInputEdits(_ edits: [SyntaxEditorTextChange.Replacement]) -> Bool {
@@ -249,57 +251,14 @@ extension SyntaxEditorView {
         invalidateTextLayout()
     }
 
-    func applyCommandResult(_ result: EditorCommandEngine.Result) {
-        guard model.isEditable else {
-            refreshKeyboardAccessoryState()
-            return
-        }
-
-        commitTextReplacements(
-            result.edits,
-            selectedRange: result.selectedRange,
-            preservesCommandState: true
-        )
+    func applyCommandResult(_ edit: SyntaxEditorEdit) {
+        commit(edit, input: .command)
     }
 
-    func registerUndoAction(restore: EditorCommandEngine.UndoState, counterpart: EditorCommandEngine.UndoState) {
-        guard restore != counterpart else { return }
-        guard let activeUndoManager else { return }
-
-        registerUndoAction(restore: restore, counterpart: counterpart, in: activeUndoManager)
-    }
-
-    func registerUndoAction(
-        restore: EditorCommandEngine.UndoState,
-        counterpart: EditorCommandEngine.UndoState,
-        in undoManager: UndoManager
-    ) {
-        guard restore != counterpart else { return }
-
-        undoManager.registerUndo(withTarget: self) { target in
-            target.applyUndoAction(restore: restore, counterpart: counterpart)
+    func registerUndo(for edit: SyntaxEditorEdit, in source: String, previousSelection: NSRange) {
+        guardedUndoManager.register(edit, in: source, previousSelection: previousSelection, target: self) {
+            $0.applyCommandResult($1)
         }
-
-        if !undoManager.isUndoing, !undoManager.isRedoing {
-            undoManager.setActionName("Edit")
-        }
-    }
-
-    func applyUndoAction(restore: EditorCommandEngine.UndoState, counterpart: EditorCommandEngine.UndoState) {
-        guard model.isEditable else {
-            return
-        }
-
-        registerUndoAction(restore: counterpart, counterpart: restore)
-
-        isApplyingUndoRedo = true
-        applyCommandResult(
-            EditorCommandEngine.Result(
-                edits: restore.edits,
-                selectedRange: restore.selectedRange
-            )
-        )
-        isApplyingUndoRedo = false
     }
 
     func setSelectedRange(
@@ -347,21 +306,6 @@ extension SyntaxEditorView {
         }
         applyMatchingBracketHighlight()
         refreshKeyboardAccessoryState()
-    }
-
-    func performWithoutUndoRegistration(_ work: () -> Void) {
-        let undoManager = activeUndoManager
-        let wasUndoRegistrationEnabled = undoManager?.isUndoRegistrationEnabled ?? false
-        if wasUndoRegistrationEnabled {
-            undoManager?.disableUndoRegistration()
-        }
-        defer {
-            if wasUndoRegistrationEnabled {
-                undoManager?.enableUndoRegistration()
-            }
-        }
-
-        work()
     }
 }
 #endif

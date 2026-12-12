@@ -159,6 +159,36 @@ extension SyntaxEditorUITests {
         #expect(inputDelegate.selectionDidChangeCount == 1)
     }
 
+    @Test("A document replacement during input cancels the pending marked range")
+    @MainActor
+    func replaceDuringMarkedTextDelegateCallback() {
+        let editor = SyntaxEditorView(model: SyntaxEditorModel(text: "abc", language: .plainText))
+        let delegate = SyntaxEditorUITestInputDelegate()
+        delegate.textWillChangeHandler = { editor.model.text = "xyz" }
+        editor.inputDelegate = delegate
+        editor.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0))
+        #expect(editor.markedTextRange == nil)
+        #expect(editor.text == "xyz")
+    }
+
+    @Test("Switching documents during undo discards the old redo action")
+    @MainActor
+    func switchDocumentDuringUndo() throws {
+        let editor = SyntaxEditorView(model: SyntaxEditorModel(text: "abc", language: .plainText))
+        let next = SyntaxEditorModel(text: "xyz")
+        let delegate = SyntaxEditorUITestInputDelegate()
+        editor.insertText("!")
+        let undoManager = try #require(editor.undoManager)
+        delegate.textDidChangeHandler = { _ in
+            editor.inputDelegate = nil
+            editor.update(model: next)
+        }
+        editor.inputDelegate = delegate
+        undoManager.undo()
+        #expect(editor.model === next)
+        #expect(!undoManager.canRedo)
+    }
+
     @Test("SyntaxEditorView handles iOS candidate alternative text input")
     @MainActor
     func syntaxEditorViewIOSHandlesCandidateAlternativeTextInput() {
@@ -227,11 +257,12 @@ extension SyntaxEditorUITests {
     @MainActor
     func syntaxEditorViewIOSRegistersUndoForCommittedMarkedText() {
         let source = "let value = "
-        let model = SyntaxEditorTestContext(text: source, language: SyntaxLanguage.swift)
+        let model = SyntaxEditorTestContext(text: "previous value", language: SyntaxLanguage.swift)
         let editorView = SyntaxEditorView(testContext: model)
         layoutIOSEditorView(editorView)
         editorView.selectedRange = NSRange(location: source.utf16.count, length: 0)
 
+        model.model.text = source
         editorView.setMarkedText("かな", selectedRange: NSRange(location: 2, length: 0))
         editorView.unmarkText()
 

@@ -1,8 +1,6 @@
 import Foundation
 import SyntaxEditorCoreTypes
 
-package typealias SyntaxLanguageTextEdit = SyntaxEditorTextChange.Replacement
-
 package enum SyntaxLanguageSelectionBoundaryAffinity {
     case forward
     case backward
@@ -26,7 +24,7 @@ package enum SyntaxLanguageTextUtilities {
         source: String,
         selection: NSRange,
         commentPrefix: String = "//"
-    ) -> SyntaxLanguage.EditResult? {
+    ) -> SyntaxEditorEdit? {
         let nsSource = source as NSString
         let safeSelection = SyntaxEditorRangeUtilities.clampedRange(selection, utf16Length: nsSource.length)
         let lineRanges = selectedLineRanges(in: nsSource, selection: safeSelection)
@@ -39,7 +37,7 @@ package enum SyntaxLanguageTextUtilities {
         guard !actionable.isEmpty else { return nil }
 
         let shouldUncomment = actionable.allSatisfy(\.hasLineComment)
-        var edits: [SyntaxLanguageTextEdit] = []
+        var edits: [SyntaxEditorTextChange.Replacement] = []
         let prefixLength = commentPrefix.utf16.count
 
         for line in actionable {
@@ -51,14 +49,14 @@ package enum SyntaxLanguageTextUtilities {
                     removeLength += 1
                 }
                 edits.append(
-                    SyntaxLanguageTextEdit(
+                    SyntaxEditorTextChange.Replacement(
                         range: NSRange(location: firstNonWhitespaceOffset, length: removeLength),
                         replacement: ""
                     )
                 )
             } else {
                 edits.append(
-                    SyntaxLanguageTextEdit(
+                    SyntaxEditorTextChange.Replacement(
                         range: NSRange(location: firstNonWhitespaceOffset, length: 0),
                         replacement: "\(commentPrefix) "
                     )
@@ -67,7 +65,7 @@ package enum SyntaxLanguageTextUtilities {
         }
 
         guard !edits.isEmpty else { return nil }
-        return applyEdits(edits, source: source, selection: safeSelection)
+        return edit(applying: edits, selection: safeSelection)
     }
 
     package static func toggleWrappedComment(
@@ -75,7 +73,7 @@ package enum SyntaxLanguageTextUtilities {
         selection: NSRange,
         openMarker: String,
         closeMarker: String
-    ) -> SyntaxLanguage.EditResult? {
+    ) -> SyntaxEditorEdit? {
         let nsSource = source as NSString
         let safeSelection = SyntaxEditorRangeUtilities.clampedRange(selection, utf16Length: nsSource.length)
         let targetLinesRange = selectedLineEnvelope(in: nsSource, selection: safeSelection)
@@ -103,18 +101,17 @@ package enum SyntaxLanguageTextUtilities {
                 closeRemovalLength += 1
             }
 
-            return applyEdits(
-                [
-                    SyntaxLanguageTextEdit(
+            return edit(
+                applying: [
+                    SyntaxEditorTextChange.Replacement(
                         range: NSRange(location: closeRemovalLocation, length: closeRemovalLength),
                         replacement: ""
                     ),
-                    SyntaxLanguageTextEdit(
+                    SyntaxEditorTextChange.Replacement(
                         range: NSRange(location: openAbsolute, length: openLength),
                         replacement: ""
                     ),
                 ],
-                source: source,
                 selection: safeSelection
             )
         }
@@ -127,27 +124,25 @@ package enum SyntaxLanguageTextUtilities {
             return nil
         }
 
-        return applyEdits(
-            [
-                SyntaxLanguageTextEdit(
+        return edit(
+            applying: [
+                SyntaxEditorTextChange.Replacement(
                     range: NSRange(location: targetLinesRange.location + targetLinesRange.length, length: 0),
                     replacement: " \(closeMarker)"
                 ),
-                SyntaxLanguageTextEdit(
+                SyntaxEditorTextChange.Replacement(
                     range: NSRange(location: targetLinesRange.location, length: 0),
                     replacement: "\(openMarker) "
                 ),
             ],
-            source: source,
             selection: safeSelection
         )
     }
 
-    package static func applyEdits(
-        _ edits: [SyntaxLanguageTextEdit],
-        source: String,
+    package static func edit(
+        applying edits: [SyntaxEditorTextChange.Replacement],
         selection: NSRange
-    ) -> SyntaxLanguage.EditResult {
+    ) -> SyntaxEditorEdit {
         let sorted = edits.sorted { lhs, rhs in
             lhs.range.location > rhs.range.location
         }
@@ -162,15 +157,15 @@ package enum SyntaxLanguageTextUtilities {
 
         let clampedStart = max(0, selectionStart)
         let clampedEnd = max(clampedStart, selectionEnd)
-        return SyntaxLanguage.EditResult(
-            edits: edits,
+        return SyntaxEditorEdit(
+            replacements: edits,
             selectedRange: NSRange(location: clampedStart, length: clampedEnd - clampedStart)
         )
     }
 
     package static func adjustedSelectionOffset(
         _ offset: Int,
-        for edit: SyntaxLanguageTextEdit,
+        for edit: SyntaxEditorTextChange.Replacement,
         affinity: SyntaxLanguageSelectionBoundaryAffinity
     ) -> Int {
         let start = edit.range.location

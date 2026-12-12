@@ -286,17 +286,6 @@
       }
     }
 
-    static func highlightMutation(_ change: SyntaxEditorTextChange) -> SyntaxEditorTextChange
-      .Replacement?
-    {
-      guard change.replacements.count == 1, let edit = change.replacements.first else { return nil }
-      return SyntaxEditorTextChange.Replacement(
-        location: edit.range.location,
-        length: edit.range.length,
-        replacement: edit.replacement
-      )
-    }
-
     /// Renders `result` now, or keeps it for
     /// ``applyPendingHighlightIfSelectionAllows()`` while text is selected.
     @discardableResult

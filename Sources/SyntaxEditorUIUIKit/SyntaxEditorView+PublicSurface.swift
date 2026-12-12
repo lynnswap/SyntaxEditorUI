@@ -121,7 +121,7 @@ extension SyntaxEditorView {
         guard model !== nextModel else { return }
 
         cancelModelObservations()
-        activeUndoManager?.removeAllActions()
+        guardedUndoManager.discardEdits(for: self)
         commandEngine.invalidateTransientState()
         clearHighlightCache()
         model = nextModel

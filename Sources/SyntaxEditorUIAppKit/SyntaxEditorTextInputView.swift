@@ -26,13 +26,14 @@ final class SyntaxEditorTextInputView: NSView, @preconcurrency NSTextInputClient
     var findHighlightRangeIndex = TextRangeIntersectionIndex(utf16Length: 0)
 
     var guardedUndoManager: UndoManager?
-    var shortcutHandler: ((EditorShortcutAction) -> Bool)?
-    var shortcutValidator: ((EditorShortcutAction) -> Bool)?
+    var shortcutHandler: ((SyntaxEditorMenu.Command) -> Bool)?
+    var shortcutValidator: ((SyntaxEditorMenu.Command) -> Bool)?
     var commandHandler: ((Selector) -> Bool)?
     var lineWrappingStateProvider: (() -> Bool)?
     var didChangeText: (() -> Void)?
     var didChangeSelection: (() -> Void)?
     var didChangeMarkedTextRange: (() -> Void)?
+    var prepareForEditing: (() -> Void)?
     var shouldChangeText: (([NSRange], [String]) -> Bool)?
 
     var typingAttributes: [NSAttributedString.Key: Any] = [:]
@@ -280,7 +281,7 @@ final class SyntaxEditorTextInputView: NSView, @preconcurrency NSTextInputClient
            modifiers.contains(.control),
            modifiers.contains(.shift),
            !modifiers.contains(.option),
-           shortcutHandler?(.toggleLineWrapping) == true {
+           shortcutHandler?(.wrapLines) == true {
             return true
         }
 
@@ -307,13 +308,13 @@ final class SyntaxEditorTextInputView: NSView, @preconcurrency NSTextInputClient
             return shortcutHandler?(.decreaseFontSize) == true || super.performKeyEquivalent(with: event)
         }
         if key == "/" {
-            return shortcutHandler?(.toggleComment) == true || super.performKeyEquivalent(with: event)
+            return shortcutHandler?(.commentSelection) == true || super.performKeyEquivalent(with: event)
         }
         if key == "]" {
-            return shortcutHandler?(.indent) == true || super.performKeyEquivalent(with: event)
+            return shortcutHandler?(.shiftRight) == true || super.performKeyEquivalent(with: event)
         }
         if key == "[" {
-            return shortcutHandler?(.outdent) == true || super.performKeyEquivalent(with: event)
+            return shortcutHandler?(.shiftLeft) == true || super.performKeyEquivalent(with: event)
         }
         if key.lowercased() == "c", canCopySelection {
             copy(nil)

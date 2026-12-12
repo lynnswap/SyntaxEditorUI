@@ -238,15 +238,6 @@ extension SyntaxEditorView: HighlightRequestCoordinatorClient {
         resetSyntaxHighlightRenderingState(textLength: storage.length)
     }
 
-    static func highlightMutation(_ change: SyntaxEditorTextChange) -> SyntaxEditorTextChange.Replacement? {
-        guard change.replacements.count == 1, let edit = change.replacements.first else { return nil }
-        return SyntaxEditorTextChange.Replacement(
-            location: edit.range.location,
-            length: edit.range.length,
-            replacement: edit.replacement
-        )
-    }
-
     func applyHighlight(
         _ tokens: [SyntaxEditorHighlighting.Token],
         expectedRevision: Int,

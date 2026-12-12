@@ -16,7 +16,7 @@ package struct JSONLanguage: SyntaxLanguageSupport {
         )
     }
 
-    package func toggleComment(source: String, selection: NSRange) -> SyntaxLanguage.EditResult? {
+    package func toggleComment(source: String, selection: NSRange) -> SyntaxEditorEdit? {
         nil
     }
 

@@ -71,6 +71,13 @@ extension SyntaxEditorView {
         applyObservedSelection(model.selectedRange)
     }
 
+    // Observation can deliver a programmatic change after the next input event.
+    func synchronizeBeforeEditing() {
+        guard lastAppliedDocumentRevision != model.textRevision else { return }
+        applyObservedModelChange()
+        applyObservedSelection(model.selectedRange)
+    }
+
     func applyObservedModelChange(forceTextUpdate: Bool = false, observedRevision: Int? = nil) {
         let revision = observedRevision ?? model.textRevision
         guard forceTextUpdate || revision != lastAppliedDocumentRevision else { return }
@@ -87,9 +94,8 @@ extension SyntaxEditorView {
         if textNeedsUpdate {
             commandEngine.invalidateTransientState()
             let change = model.latestTextChange
-            if change?.kind == .wholeDocumentReplacement {
-                activeUndoManager?.removeAllActions()
-            }
+            // Undo ranges and composition belong to the text this view edited.
+            guardedUndoManager.discardEdits(for: self)
             let previousSelection = selectedRange
             // The highlighter may only patch its previous result when the
             // storage went through the same single edit.
@@ -100,7 +106,7 @@ extension SyntaxEditorView {
                !forceTextUpdate,
                lastAppliedDocumentRevision == revision - 1 {
                 performRawEdits(change.replacements, previousText: previousText)
-                highlightMutation = Self.highlightMutation(change)
+                highlightMutation = change.incrementalReplacement
             } else {
                 replaceEntireStorageText(nextText)
             }

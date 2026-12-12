@@ -16,7 +16,7 @@ package struct SwiftLanguage: SyntaxLanguageSupport {
         )
     }
 
-    package func toggleComment(source: String, selection: NSRange) -> SyntaxLanguage.EditResult? {
+    package func toggleComment(source: String, selection: NSRange) -> SyntaxEditorEdit? {
         SyntaxLanguageTextUtilities.toggleLineComment(
             source: source,
             selection: selection,

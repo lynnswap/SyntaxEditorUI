@@ -4,33 +4,6 @@
   import SyntaxEditorCore
   import SyntaxEditorUICommon
 
-  final class SyntaxEditorReadOnlyGuardedUndoManager: UndoManager {
-    var allowsMutation: () -> Bool = { true }
-
-    override var canUndo: Bool {
-      allowsMutation() && super.canUndo
-    }
-
-    override var canRedo: Bool {
-      allowsMutation() && super.canRedo
-    }
-
-    override func undo() {
-      guard allowsMutation() else { return }
-      super.undo()
-    }
-
-    override func redo() {
-      guard allowsMutation() else { return }
-      super.redo()
-    }
-
-    override func undoNestedGroup() {
-      guard allowsMutation() else { return }
-      super.undoNestedGroup()
-    }
-  }
-
   /// An AppKit scroll view that displays and edits an app-owned model.
   ///
   /// Observation starts during initialization. ``SyntaxEditorModel/prepare()``
@@ -61,8 +34,7 @@
       }
     }
 
-    let fallbackUndoManager = UndoManager()
-    let guardedUndoManager = SyntaxEditorReadOnlyGuardedUndoManager()
+    let guardedUndoManager = EditorUndoManager()
     let textSystem: EditorTextSystem
     let textView: SyntaxEditorTextInputView
     let textStorage: NSTextStorage
@@ -83,7 +55,7 @@
     var matchedBracketRanges: [NSRange] = []
     var visibleTextDisplayInvalidationCount = 0
     var fullTextDisplayInvalidationCount = 0
-    var isApplyingUndoRedo = false
+    var isApplyingUndoRedo: Bool { guardedUndoManager.isApplyingEdit }
     var isApplyingCommandSelection = false
     var isApplyingLineWrappingConfiguration = false
     var isScrollViewConfigured = false
@@ -153,7 +125,6 @@
       super.init(frame: .zero)
 
       highlightCoordinator.client = self
-      nativeTextView.guardedUndoManager = guardedUndoManager
       guardedUndoManager.allowsMutation = { [weak self] in
         self?.model.isEditable ?? true
       }
@@ -192,7 +163,7 @@
       guard model !== nextModel else { return }
 
       cancelModelObservations()
-      activeUndoManager?.removeAllActions()
+      guardedUndoManager.discardEdits(for: self)
       commandEngine.invalidateTransientState()
       clearHighlightCache()
       model = nextModel

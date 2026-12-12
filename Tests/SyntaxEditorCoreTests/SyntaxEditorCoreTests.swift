@@ -472,7 +472,7 @@ struct SyntaxEditorCoreTests {
 
         func apply(_ edit: SyntaxEditorTextChange.Replacement) {
             index.apply(edits: [edit], previousSource: source)
-            source = SyntaxEditorModel.applying([edit], to: source)
+            source = SyntaxEditorTextChange.applying([edit], to: source)
         }
 
         #expect(index.horizontalDocumentWidth(columnWidth: 1, textContainerInset: 0, lineFragmentPadding: 0) == 6)
@@ -506,7 +506,7 @@ struct SyntaxEditorCoreTests {
                 replacement: replacement
             )
             index.apply(edits: [edit], previousSource: source)
-            source = SyntaxEditorModel.applying([edit], to: source)
+            source = SyntaxEditorTextChange.applying([edit], to: source)
             #expect(index.horizontalDocumentWidth(columnWidth: 1, textContainerInset: 0, lineFragmentPadding: 0) == 1)
         }
 
@@ -526,7 +526,7 @@ struct SyntaxEditorCoreTests {
                 replacement: String(repeating: "y", count: width)
             )
             index.apply(edits: [edit], previousSource: source)
-            source = SyntaxEditorModel.applying([edit], to: source)
+            source = SyntaxEditorTextChange.applying([edit], to: source)
 
             #expect(index.horizontalDocumentWidth(columnWidth: 1, textContainerInset: 0, lineFragmentPadding: 0) == 200)
         }
@@ -544,7 +544,7 @@ struct SyntaxEditorCoreTests {
         )
 
         index.apply(edits: [edit], previousSource: source)
-        source = SyntaxEditorModel.applying([edit], to: source)
+        source = SyntaxEditorTextChange.applying([edit], to: source)
 
         #expect(source == "abc")
         #expect(index.lineCount == 1)

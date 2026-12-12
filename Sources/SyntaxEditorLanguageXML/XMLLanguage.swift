@@ -16,7 +16,7 @@ package struct XMLLanguage: SyntaxLanguageSupport {
         )
     }
 
-    package func toggleComment(source: String, selection: NSRange) -> SyntaxLanguage.EditResult? {
+    package func toggleComment(source: String, selection: NSRange) -> SyntaxEditorEdit? {
         let nsSource = source as NSString
         let safeSelection = SyntaxEditorRangeUtilities.clampedRange(selection, utf16Length: nsSource.length)
         let targetLinesRange = SyntaxLanguageTextUtilities.selectedLineEnvelope(

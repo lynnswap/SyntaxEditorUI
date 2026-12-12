@@ -42,7 +42,7 @@ package extension SyntaxLanguage {
         support.treeSitterSupport
     }
 
-    func toggleComment(source: String, selection: NSRange) -> SyntaxLanguage.EditResult? {
+    func toggleComment(source: String, selection: NSRange) -> SyntaxEditorEdit? {
         support.toggleComment(source: source, selection: selection)
     }
 

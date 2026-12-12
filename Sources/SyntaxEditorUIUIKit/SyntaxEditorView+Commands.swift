@@ -7,11 +7,11 @@ import UIKit
 extension SyntaxEditorView {
     public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if isUndoAction(action) {
-            return model.isEditable && (activeUndoManager?.canUndo ?? false)
+            return guardedUndoManager.canUndo
         }
 
         if isRedoAction(action) {
-            return model.isEditable && (activeUndoManager?.canRedo ?? false)
+            return guardedUndoManager.canRedo
         }
 
         if isLineWrappingCommandAction(action) {
@@ -90,6 +90,7 @@ extension SyntaxEditorView {
     ///
     /// - Parameter sender: The object requesting the action, or `nil`.
     public override func cut(_ sender: Any?) {
+        synchronizeBeforeEditing()
         guard model.isEditable, selectedRange.length > 0 else { return }
         copy(sender)
         applyUserReplacement(in: selectedRange, replacement: "", deletionIntent: .unspecified)
@@ -124,6 +125,7 @@ extension SyntaxEditorView {
     ///
     /// - Parameter sender: The object requesting the action, or `nil`.
     public override func delete(_ sender: Any?) {
+        synchronizeBeforeEditing()
         guard model.isEditable else { return }
         if selectedRange.length > 0 {
             applyUserReplacement(in: selectedRange, replacement: "", deletionIntent: .unspecified)
@@ -334,15 +336,11 @@ extension SyntaxEditorView {
     }
     #endif
 
-    var activeUndoManager: UndoManager? {
-        guardedUndoManager
-    }
-
     func refreshKeyboardAccessoryState() {
         #if !os(visionOS)
         guard let keyboardAccessoryModel else { return }
-        keyboardAccessoryModel.isUndoable = model.isEditable && (activeUndoManager?.canUndo ?? false)
-        keyboardAccessoryModel.isRedoable = model.isEditable && (activeUndoManager?.canRedo ?? false)
+        keyboardAccessoryModel.isUndoable = guardedUndoManager.canUndo
+        keyboardAccessoryModel.isRedoable = guardedUndoManager.canRedo
         #endif
     }
     /// Indents the selected lines, or the current line at an insertion point.
@@ -417,6 +415,7 @@ extension SyntaxEditorView {
     }
 
     @objc private func handleIndentCommand() {
+        synchronizeBeforeEditing()
         guard model.isEditable, model.language.supportsCodeEditingCommands else { return }
 
         guard let result = commandEngine.indentSelection(
@@ -430,6 +429,7 @@ extension SyntaxEditorView {
     }
 
     @objc private func handleInsertTabCommand() {
+        synchronizeBeforeEditing()
         guard model.isEditable else { return }
 
         guard model.language.supportsCodeEditingCommands else {
@@ -448,6 +448,7 @@ extension SyntaxEditorView {
     }
 
     @objc private func handleOutdentCommand() {
+        synchronizeBeforeEditing()
         guard model.isEditable, model.language.supportsCodeEditingCommands else { return }
 
         guard let result = commandEngine.outdentSelection(
@@ -461,6 +462,7 @@ extension SyntaxEditorView {
     }
 
     @objc private func handleToggleCommentCommand() {
+        synchronizeBeforeEditing()
         guard model.isEditable, model.language.supportsCodeEditingCommands else { return }
 
         guard let result = commandEngine.toggleComment(
@@ -499,7 +501,7 @@ extension SyntaxEditorView {
             return
         }
 
-        activeUndoManager?.undo()
+        guardedUndoManager.undo()
         refreshKeyboardAccessoryState()
     }
 
@@ -509,7 +511,7 @@ extension SyntaxEditorView {
             return
         }
 
-        activeUndoManager?.redo()
+        guardedUndoManager.redo()
         refreshKeyboardAccessoryState()
     }
 

@@ -90,16 +90,6 @@ public enum SyntaxLanguage: String, Sendable, CaseIterable, Identifiable {
 }
 
 extension SyntaxLanguage {
-    package struct EditResult {
-        package let edits: [SyntaxEditorTextChange.Replacement]
-        package let selectedRange: NSRange
-
-        package init(edits: [SyntaxEditorTextChange.Replacement], selectedRange: NSRange) {
-            self.edits = edits
-            self.selectedRange = selectedRange
-        }
-    }
-
     package var syntaxHighlightCacheKey: String {
         identifier
     }

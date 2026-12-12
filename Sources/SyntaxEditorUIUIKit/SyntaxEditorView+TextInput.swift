@@ -12,6 +12,7 @@ extension SyntaxEditorView {
     }
 
     public func insertText(_ text: String) {
+        synchronizeBeforeEditing()
         guard model.isEditable else { return }
 
         if markedRange != nil {
@@ -28,6 +29,7 @@ extension SyntaxEditorView {
     }
 
     public func deleteBackward() {
+        synchronizeBeforeEditing()
         guard model.isEditable else { return }
 
         let deletionRange: NSRange
@@ -84,6 +86,7 @@ extension SyntaxEditorView {
     }
 
     public func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        synchronizeBeforeEditing()
         guard model.isEditable else { return }
         guard let markedText else {
             unmarkText()
@@ -118,19 +121,13 @@ extension SyntaxEditorView {
             )
         }
 
-        inputDelegate?.textWillChange(self)
-        inputDelegate?.selectionWillChange(self)
-        commitTextReplacements(
-            [SyntaxEditorTextChange.Replacement(range: clampedRange, replacement: replacement)],
-            selectedRange: nextSelection,
-            registersUndo: false,
-            preservesMarkedTextUndoAnchor: true,
-            notifiesInputDelegate: false
-        )
-        markedRange = nextMarkedRange
-        applyMarkedTextAttributes()
-        inputDelegate?.selectionDidChange(self)
-        inputDelegate?.textDidChange(self)
+        guard commit(
+            SyntaxEditorEdit(
+                replacement: .init(range: clampedRange, replacement: replacement),
+                selectedRange: nextSelection
+            ),
+            input: .marked(nextMarkedRange)
+        ) else { return }
         if nextMarkedRange == nil {
             finishMarkedTextUndoSessionIfNeeded(
                 finalText: text,
@@ -162,13 +159,13 @@ extension SyntaxEditorView {
 
         let nextSelection = NSRange(location: clampedRange.location + replacement.utf16.count, length: 0)
 
-        commitTextReplacements(
-            [SyntaxEditorTextChange.Replacement(range: clampedRange, replacement: replacement)],
-            selectedRange: nextSelection,
-            registersUndo: false,
-            preservesMarkedTextUndoAnchor: true,
-            notifiesInputDelegate: true
-        )
+        guard commit(
+            SyntaxEditorEdit(
+                replacement: .init(range: clampedRange, replacement: replacement),
+                selectedRange: nextSelection
+            ),
+            input: .commitComposition
+        ) else { return }
         finishMarkedTextUndoSessionIfNeeded(
             finalText: text,
             selectedRange: currentSelectedRange
@@ -1059,31 +1056,11 @@ extension SyntaxEditorView {
     ) {
         guard let restore = markedTextUndoAnchor else { return }
         markedTextUndoAnchor = nil
-        guard !isApplyingUndoRedo else { return }
-
-        registerUndoAction(
-            restore: EditorCommandEngine.UndoState(
-                edits: SyntaxEditorModel.inverseReplacements(
-                    for: [
-                        SyntaxEditorTextChange.Replacement(
-                            range: NSRange(location: 0, length: restore.source.utf16.count),
-                            replacement: finalText
-                        ),
-                    ],
-                    in: restore.source
-                ),
-                selectedRange: restore.selectedRange
-            ),
-            counterpart: EditorCommandEngine.UndoState(
-                edits: [
-                    SyntaxEditorTextChange.Replacement(
-                        range: NSRange(location: 0, length: restore.source.utf16.count),
-                        replacement: finalText
-                    ),
-                ],
-                selectedRange: selectedRange
-            )
+        let edit = SyntaxEditorEdit(
+            replacement: .init(location: 0, length: restore.source.utf16.count, replacement: finalText),
+            selectedRange: selectedRange
         )
+        registerUndo(for: edit, in: restore.source, previousSelection: restore.selectedRange)
     }
 }
 

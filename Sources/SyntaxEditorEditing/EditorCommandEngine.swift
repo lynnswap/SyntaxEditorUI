@@ -4,20 +4,6 @@ import SyntaxEditorLanguageSupport
 import SyntaxEditorLanguages
 
 package final class EditorCommandEngine {
-    package struct Result {
-        package let edits: [SyntaxEditorTextChange.Replacement]
-        package let selectedRange: NSRange
-
-        package init(edits: [SyntaxEditorTextChange.Replacement], selectedRange: NSRange) {
-            self.edits = edits
-            self.selectedRange = selectedRange
-        }
-
-        package init(edit: SyntaxEditorTextChange.Replacement, selectedRange: NSRange) {
-            self.init(edits: [edit], selectedRange: selectedRange)
-        }
-    }
-
     private let indentUnit = "    "
     private var pendingTOMLMultilineDelimiter: PendingTOMLMultilineDelimiter?
 
@@ -43,7 +29,7 @@ package final class EditorCommandEngine {
         replacementText: String,
         language: SyntaxLanguage,
         deletionIntent: DeletionIntent = .unspecified
-    ) -> EditorCommandEngine.Result? {
+    ) -> SyntaxEditorEdit? {
         let nsSource = source as NSString
         let safeRange = SyntaxEditorRangeUtilities.clampedRange(range, utf16Length: nsSource.length)
         guard language.supportsCodeEditingCommands else {
@@ -88,7 +74,7 @@ package final class EditorCommandEngine {
         source: String,
         selection: NSRange,
         language: SyntaxLanguage
-    ) -> EditorCommandEngine.Result? {
+    ) -> SyntaxEditorEdit? {
         guard language.supportsCodeEditingCommands else {
             invalidateTransientState()
             return nil
@@ -113,8 +99,8 @@ package final class EditorCommandEngine {
         let spaces = SyntaxEditorDisplayColumnUtilities.spacesToNextTabStop(from: column, tabWidth: tabWidth)
         let replacement = String(repeating: " ", count: spaces)
 
-        return EditorCommandEngine.Result(
-            edit: SyntaxEditorTextChange.Replacement(range: safeSelection, replacement: replacement),
+        return SyntaxEditorEdit(
+            replacement: .init(range: safeSelection, replacement: replacement),
             selectedRange: NSRange(location: safeSelection.location + replacement.utf16.count, length: 0)
         )
     }
@@ -123,7 +109,7 @@ package final class EditorCommandEngine {
         source: String,
         selection: NSRange,
         language: SyntaxLanguage
-    ) -> EditorCommandEngine.Result? {
+    ) -> SyntaxEditorEdit? {
         guard language.supportsCodeEditingCommands else {
             invalidateTransientState()
             return nil
@@ -136,17 +122,17 @@ package final class EditorCommandEngine {
         guard !lineStarts.isEmpty else { return nil }
 
         let edits = lineStarts.map {
-            SyntaxLanguageTextEdit(range: NSRange(location: $0, length: 0), replacement: indentUnit)
+            SyntaxEditorTextChange.Replacement(range: NSRange(location: $0, length: 0), replacement: indentUnit)
         }
 
-        return wrap(SyntaxLanguageTextUtilities.applyEdits(edits, source: source, selection: safeSelection))
+        return SyntaxLanguageTextUtilities.edit(applying: edits, selection: safeSelection)
     }
 
     package func outdentSelection(
         source: String,
         selection: NSRange,
         language: SyntaxLanguage
-    ) -> EditorCommandEngine.Result? {
+    ) -> SyntaxEditorEdit? {
         guard language.supportsCodeEditingCommands else {
             invalidateTransientState()
             return nil
@@ -158,7 +144,7 @@ package final class EditorCommandEngine {
         let lineStarts = SyntaxLanguageTextUtilities.lineStartOffsets(in: nsSource, selection: safeSelection)
         guard !lineStarts.isEmpty else { return nil }
 
-        var edits: [SyntaxLanguageTextEdit] = []
+        var edits: [SyntaxEditorTextChange.Replacement] = []
         edits.reserveCapacity(lineStarts.count)
 
         for lineStart in lineStarts {
@@ -169,38 +155,31 @@ package final class EditorCommandEngine {
                 indentUnit: indentUnit
             )
             guard removable > 0 else { continue }
-            edits.append(SyntaxLanguageTextEdit(range: NSRange(location: lineStart, length: removable), replacement: ""))
+            edits.append(SyntaxEditorTextChange.Replacement(range: NSRange(location: lineStart, length: removable), replacement: ""))
         }
 
         guard !edits.isEmpty else { return nil }
-        return wrap(SyntaxLanguageTextUtilities.applyEdits(edits, source: source, selection: safeSelection))
+        return SyntaxLanguageTextUtilities.edit(applying: edits, selection: safeSelection)
     }
 
     package func toggleComment(
         source: String,
         selection: NSRange,
         language: SyntaxLanguage
-    ) -> EditorCommandEngine.Result? {
+    ) -> SyntaxEditorEdit? {
         invalidateTransientState()
         guard language.supportsCodeEditingCommands else { return nil }
-        let nsSource = source as NSString
-        let safeSelection = SyntaxEditorRangeUtilities.clampedRange(selection, utf16Length: nsSource.length)
-        guard let edit = language.toggleComment(source: source, selection: safeSelection) else { return nil }
-        return wrap(edit)
+        return language.toggleComment(source: source, selection: selection)
     }
 }
 
 private extension EditorCommandEngine {
-    func wrap(_ edit: SyntaxLanguage.EditResult) -> EditorCommandEngine.Result {
-        EditorCommandEngine.Result(edits: edit.edits, selectedRange: edit.selectedRange)
-    }
-
     func autoPair(
         source: String,
         range: NSRange,
         input: Character,
         language: SyntaxLanguage
-    ) -> EditorCommandEngine.Result? {
+    ) -> SyntaxEditorEdit? {
         let nsSource = source as NSString
         let openingPairs: [Character: Character] = [
             "(": ")",
@@ -225,8 +204,8 @@ private extension EditorCommandEngine {
             language: language
         ) {
             pendingTOMLMultilineDelimiter = nil
-            return EditorCommandEngine.Result(
-                edit: SyntaxEditorTextChange.Replacement(range: range, replacement: String(input)),
+            return SyntaxEditorEdit(
+                replacement: .init(range: range, replacement: String(input)),
                 selectedRange: NSRange(location: range.location + 1, length: 0)
             )
         }
@@ -250,8 +229,8 @@ private extension EditorCommandEngine {
                 )
             }
 
-            return EditorCommandEngine.Result(
-                edits: [],
+            return SyntaxEditorEdit(
+                replacements: [],
                 selectedRange: NSRange(location: range.location + 1, length: 0)
             )
         }
@@ -267,23 +246,23 @@ private extension EditorCommandEngine {
                 let selected = nsSource.substring(with: range)
                 let wrapped = String(input) + selected + String(open)
                 let cursor = range.location + wrapped.utf16.count
-                return EditorCommandEngine.Result(
-                    edit: SyntaxEditorTextChange.Replacement(range: range, replacement: wrapped),
+                return SyntaxEditorEdit(
+                    replacement: .init(range: range, replacement: wrapped),
                     selectedRange: NSRange(location: cursor, length: 0)
                 )
             }
 
             let inserted = String(input) + String(open)
-            return EditorCommandEngine.Result(
-                edit: SyntaxEditorTextChange.Replacement(range: range, replacement: inserted),
+            return SyntaxEditorEdit(
+                replacement: .init(range: range, replacement: inserted),
                 selectedRange: NSRange(location: range.location + 1, length: 0)
             )
         }
 
         if let pairOpen = closingPairs[input], range.length == 0 {
             if let next = SyntaxLanguageTextUtilities.character(in: nsSource, at: range.location), next == input {
-                return EditorCommandEngine.Result(
-                    edits: [],
+                return SyntaxEditorEdit(
+                    replacements: [],
                     selectedRange: NSRange(location: range.location + 1, length: 0)
                 )
             }
@@ -292,8 +271,8 @@ private extension EditorCommandEngine {
                 if let nextNonWhitespace = SyntaxLanguageTextUtilities.nextNonWhitespaceOffset(in: nsSource, from: range.location),
                    SyntaxLanguageTextUtilities.character(in: nsSource, at: nextNonWhitespace) == input
                 {
-                    return EditorCommandEngine.Result(
-                        edits: [],
+                    return SyntaxEditorEdit(
+                        replacements: [],
                         selectedRange: NSRange(location: nextNonWhitespace + 1, length: 0)
                     )
                 }
@@ -311,7 +290,7 @@ private extension EditorCommandEngine {
         return nil
     }
 
-    func pairAwareBackspace(source: String, range: NSRange) -> EditorCommandEngine.Result? {
+    func pairAwareBackspace(source: String, range: NSRange) -> SyntaxEditorEdit? {
         let nsSource = source as NSString
         guard range.length == 1 else { return nil }
         let deleteOffset = range.location
@@ -333,13 +312,13 @@ private extension EditorCommandEngine {
         guard pairs[deleted] == after else { return nil }
 
         let removeRange = NSRange(location: deleteOffset, length: 2)
-        return EditorCommandEngine.Result(
-            edit: SyntaxEditorTextChange.Replacement(range: removeRange, replacement: ""),
+        return SyntaxEditorEdit(
+            replacement: .init(range: removeRange, replacement: ""),
             selectedRange: NSRange(location: deleteOffset, length: 0)
         )
     }
 
-    func smartNewline(source: String, range: NSRange) -> EditorCommandEngine.Result? {
+    func smartNewline(source: String, range: NSRange) -> SyntaxEditorEdit? {
         guard range.length == 0 else { return nil }
         let nsSource = source as NSString
 
@@ -368,8 +347,8 @@ private extension EditorCommandEngine {
             cursorOffset = insertion.utf16.count
         }
 
-        return EditorCommandEngine.Result(
-            edit: SyntaxEditorTextChange.Replacement(range: range, replacement: insertion),
+        return SyntaxEditorEdit(
+            replacement: .init(range: range, replacement: insertion),
             selectedRange: NSRange(location: range.location + cursorOffset, length: 0)
         )
     }
@@ -378,7 +357,7 @@ private extension EditorCommandEngine {
         source: String,
         location: Int,
         expectedPairOpen: Character
-    ) -> EditorCommandEngine.Result? {
+    ) -> SyntaxEditorEdit? {
         let nsSource = source as NSString
         let lineRange = nsSource.lineRange(for: NSRange(location: location, length: 0))
         let prefixRange = NSRange(location: lineRange.location, length: max(0, location - lineRange.location))
@@ -395,8 +374,8 @@ private extension EditorCommandEngine {
         let replacement = reducedPrefix + String(closingCharacter(for: expectedPairOpen))
         let cursor = lineRange.location + replacement.utf16.count
 
-        return EditorCommandEngine.Result(
-            edit: SyntaxEditorTextChange.Replacement(range: prefixRange, replacement: replacement),
+        return SyntaxEditorEdit(
+            replacement: .init(range: prefixRange, replacement: replacement),
             selectedRange: NSRange(location: cursor, length: 0)
         )
     }

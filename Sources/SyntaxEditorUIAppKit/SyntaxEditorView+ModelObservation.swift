@@ -114,6 +114,13 @@
       applyObservedSelection(model.selectedRange)
     }
 
+    // Observation can deliver a programmatic change after the next input event.
+    func synchronizeBeforeEditing() {
+      guard lastAppliedDocumentRevision != model.textRevision else { return }
+      applyObservedModelChange()
+      applyObservedSelection(model.selectedRange)
+    }
+
     func applyObservedModelChange(
       forceTextUpdate: Bool = false, observedRevision: Int? = nil
     ) {
@@ -131,9 +138,9 @@
       if textNeedsUpdate {
         commandEngine.invalidateTransientState()
         let change = model.latestTextChange
-        if change?.kind == .wholeDocumentReplacement {
-          activeUndoManager?.removeAllActions()
-        }
+        // Undo ranges and composition belong to the text this view edited.
+        guardedUndoManager.discardEdits(for: self)
+        if textView.hasMarkedText() { textView.unmarkText() }
         let canApplyIncrementally =
           change.map {
             $0.textRevision == revision
@@ -148,7 +155,7 @@
             false
           }
         if didApplyIncrementally {
-          highlightMutation = change.flatMap(Self.highlightMutation)
+          highlightMutation = change?.incrementalReplacement
         } else {
           replaceEntireStorageText(text)
         }

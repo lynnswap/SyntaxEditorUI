@@ -110,9 +110,12 @@ extension SyntaxEditorUITests {
         let highlighter = SyntaxEditorUITestHighlighter()
         let editedDocument = SyntaxEditorModel(text: "let other = 2", language: .swift)
         // Typing in another editor leaves an incremental change as the document's latest.
-        editedDocument.commitTextReplacements(
-            [SyntaxEditorTextChange.Replacement(location: 13, length: 0, replacement: "0")],
-            selectedRange: NSRange(location: 14, length: 0)
+        editedDocument.commit(
+            SyntaxEditorEdit(
+                replacement: .init(location: 13, length: 0, replacement: "0"),
+                selectedRange: NSRange(location: 14, length: 0)
+            ),
+            resultingText: "let other = 20"
         )
         let model = SyntaxEditorTestContext(text: "let value = 1", language: SyntaxLanguage.swift)
         let editorView = SyntaxEditorView(testContext: model, highlighter: highlighter)

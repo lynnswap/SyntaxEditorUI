@@ -2101,14 +2101,12 @@ extension SyntaxEditorUITests {
         await editorView.waitForPendingHighlightForTesting()
         #expect(syntaxEditorUITestColorsEqual(macEditorForegroundColor(editorView, at: 0), theme.keyword))
 
-        _ = model.model.commitTextReplacements(
-            [
-                SyntaxEditorTextChange.Replacement(
-                    range: NSRange(location: source.utf16.count, length: 0),
-                    replacement: appendedText
-                ),
-            ],
-            selectedRange: NSRange(location: source.utf16.count + appendedText.utf16.count, length: 0)
+        model.model.commit(
+            SyntaxEditorEdit(
+                replacement: .init(location: source.utf16.count, length: 0, replacement: appendedText),
+                selectedRange: NSRange(location: source.utf16.count + appendedText.utf16.count, length: 0)
+            ),
+            resultingText: source + appendedText
         )
         editorView.synchronizeDocumentForTesting()
         await editorView.waitForPendingHighlightForTesting()
