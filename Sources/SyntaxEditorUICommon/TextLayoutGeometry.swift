@@ -20,6 +20,31 @@ package enum TextLayoutGeometry {
 }
 
 extension EditorTextSystem {
+    package func firstLineRect(for range: NSRange) -> (rect: CGRect, range: NSRange)? {
+        guard let start = textLocation(forUTF16Offset: range.location) else { return nil }
+        layoutManager.ensureLayout(for: NSTextRange(location: start))
+        guard let fragment = layoutManager.textLayoutFragment(for: start),
+              let line = fragment.textLineFragment(for: start, isUpstreamAffinity: false)
+        else { return nil }
+
+        let lineStart = utf16Offset(for: fragment.rangeInElement.location) + line.characterRange.location
+        let lineRange = NSRange(location: lineStart, length: line.characterRange.length)
+        let first = NSIntersectionRange(range, lineRange)
+        guard first.length > 0, let textRange = textRange(forUTF16Range: first) else { return nil }
+
+        // A single visual line can have several segments in bidirectional text.
+        var rect = CGRect.null
+        var actual = NSRange()
+        layoutManager.enumerateTextSegments(in: textRange, type: .standard, options: []) { segment, frame, _, _ in
+            guard let segment else { return true }
+            let covered = self.utf16Range(for: segment)
+            actual = rect.isNull ? covered : NSUnionRange(actual, covered)
+            rect = rect.union(frame)
+            return true
+        }
+        return rect.isNull ? nil : (rect, actual)
+    }
+
     package func textSegmentRects(
         for ranges: [NSRange],
         type: NSTextLayoutManager.SegmentType = .standard,

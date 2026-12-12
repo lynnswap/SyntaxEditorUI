@@ -363,22 +363,7 @@ extension SyntaxEditorView {
             return caretRect(for: range.start)
         }
 
-        guard let textRange = textSystem.textRange(forUTF16Range: NSRange(location: location, length: length)) else {
-            return caretRect(for: range.start)
-        }
-
-        layoutManager.ensureLayout(for: textRange)
-        var firstRect: CGRect?
-        layoutManager.enumerateTextSegments(
-            in: textRange,
-            type: .standard,
-            options: [.middleFragmentsExcluded]
-        ) { _, rect, _, _ in
-            firstRect = rect
-            return false
-        }
-
-        return firstRect?
+        return textSystem.firstLineRect(for: NSRange(location: location, length: length))?.rect
             .offsetBy(dx: textContentView.frame.minX, dy: textContentView.frame.minY)
             ?? caretRect(for: range.start)
     }
