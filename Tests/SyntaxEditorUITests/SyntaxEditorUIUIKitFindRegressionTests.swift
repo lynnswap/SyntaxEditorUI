@@ -139,13 +139,20 @@ extension SyntaxEditorUITests {
             NSRange(location: 15, length: 1),
         ]
 
-        #expect(TextLayoutGeometry.ranges(
-            ranges,
-            intersecting: NSRange(location: 10, length: 5)
-        ) == [
-            NSRange(location: 10, length: 1),
-            NSRange(location: 12, length: 2),
-        ])
+        let editorView = SyntaxEditorView(testContext: SyntaxEditorTestContext(text: "0123456789abcdef"))
+        for range in ranges.reversed() {
+            editorView.decorateFindTextRange(range, style: .found)
+        }
+        let fragment = NSRange(location: 10, length: 5)
+        editorView.decorateFindTextRange(ranges[1], style: .highlighted)
+        let matches = editorView.findDecorationRanges(in: fragment)
+        #expect(matches.found == [ranges[2]])
+        #expect(matches.highlighted == [NSRange(location: 10, length: 1)])
+
+        editorView.decorateFindTextRange(ranges[1], style: .normal)
+        let remaining = editorView.findDecorationRanges(in: fragment)
+        #expect(remaining.highlighted.isEmpty)
+        #expect(remaining.found == [ranges[2]])
     }
 
     @Test("SyntaxEditorView clears stale iOS find decorations after text changes")

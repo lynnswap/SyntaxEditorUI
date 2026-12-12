@@ -71,10 +71,10 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
     var markedTextUndoAnchor: SyntaxEditorMarkedTextUndoAnchor?
     var pendingTextInteractionCaretOverride: SyntaxEditorTextInteractionCaretOverride?
     var isTextInteractionSelectionDrag = false
-    var findFoundRanges: [NSRange] = []
-    var findHighlightedRanges: [NSRange] = []
+    var findMatches = TextRangeIntersectionIndex(utf16Length: 0)
+    var findHighlightedRanges: Set<NSRange> = []
     var findDecorationBatchDepth = 0
-    var pendingFindDecorationInvalidationRanges: [NSRange] = []
+    var needsFindDecorationUpdate = false
     var findHighlightUpdatePassCount = 0
     #if !os(visionOS)
     var keyboardAccessoryModel: SyntaxEditorKeyboardAccessoryModel?

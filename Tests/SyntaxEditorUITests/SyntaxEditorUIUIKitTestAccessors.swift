@@ -30,11 +30,11 @@ extension SyntaxEditorView {
     }
 
     var findFoundRangesForTesting: [NSRange] {
-        findFoundRanges
+        findDecorationRanges(in: NSRange(location: 0, length: storage.length)).found
     }
 
     var findHighlightedRangesForTesting: [NSRange] {
-        findHighlightedRanges
+        findDecorationRanges(in: NSRange(location: 0, length: storage.length)).highlighted
     }
 
     var findHighlightUpdatePassCountForTesting: Int {
