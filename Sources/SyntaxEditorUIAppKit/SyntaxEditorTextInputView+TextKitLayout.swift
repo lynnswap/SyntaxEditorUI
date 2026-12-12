@@ -50,14 +50,20 @@ extension SyntaxEditorTextInputView {
         )
     }
 
-    func invalidateTextLayout() {
+    func finishTextEdit(selectedRange: NSRange) {
+        // The editing transaction has already synchronized the affected text with TextKit.
+        textLayoutManager.textSelectionNavigation.flushLayoutCache()
+        updateSelectedRangeStorage(selectedRange)
+        syncTextLayoutSelection()
+        rebuildFindHighlightRangeIndex()
+        refreshTextLayout()
+    }
+
+    func refreshTextLayout() {
         if isLayingOutViewport { needsViewportLayout = true }
         updateDocumentFrameForCurrentText()
-        textLayoutManager.invalidateLayout(for: textContentStorage.documentRange)
-        textLayoutManager.textSelectionNavigation.flushLayoutCache()
         layoutVisibleViewport()
-        updateDecorationRenderingForVisibleFragments()
-        setNeedsDisplayForVisibleTextFragments()
+        needsDisplay = true
     }
 
     func updateDocumentFrameForCurrentText() {

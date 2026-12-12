@@ -102,8 +102,6 @@
         textStorage.setAttributedString(
           NSAttributedString(string: nextText, attributes: baseAttributes()))
       }
-      textView.setSelectedRange(textView.selectedRange())
-      textView.invalidateTextLayout()
     }
 
     func applyStorageTextEdits(_ edits: [SyntaxEditorTextChange.Replacement]) -> Bool {
@@ -118,7 +116,6 @@
         }
       }
       textView.lineMetrics.apply(edits: edits, previousSource: previousSource)
-      textView.invalidateTextLayout()
       return true
     }
 
@@ -186,7 +183,9 @@
 
       clearMaterializedSyntaxHighlightRendering()
       invalidateSyntaxRenderingAttributes(for: textRange)
-      textView.invalidateTextLayout()
+      textView.textLayoutManager.invalidateLayout(for: textView.textContentStorage.documentRange)
+      textView.textLayoutManager.textSelectionNavigation.flushLayoutCache()
+      textView.refreshTextLayout()
       invalidateVisibleTextDisplay()
     }
 

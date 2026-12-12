@@ -37,10 +37,7 @@ extension SyntaxEditorTextInputView {
             textSystem.performEditingTransaction { storage in
                 storage.setAttributedString(NSAttributedString(string: newValue, attributes: typingAttributes))
             }
-            setSelectedRange(NSRange(location: min(selectedRangeStorage.location, storage.length), length: 0))
-            invalidateTextLayout()
-            rebuildFindHighlightRangeIndex()
-            updateFindHighlightsForVisibleFragments()
+            finishTextEdit(selectedRange: NSRange(location: selectedRangeStorage.location, length: 0))
             didChangeText?()
         }
     }
@@ -294,10 +291,7 @@ extension SyntaxEditorTextInputView {
             edits: [SyntaxEditorTextChange.Replacement(range: range, replacement: replacement)],
             previousSource: previousSource
         )
-        setSelectedRange(selectedRange)
-        invalidateTextLayout()
-        rebuildFindHighlightRangeIndex()
-        updateFindHighlightsForVisibleFragments()
+        finishTextEdit(selectedRange: selectedRange)
         didChangeText?()
         return true
     }
