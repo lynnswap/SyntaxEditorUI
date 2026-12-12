@@ -38,14 +38,14 @@ extension SyntaxEditorView {
 
             _ = model.text
             let revision = model.textRevision
-            let selectedRange = model.selectedRange
+            _ = model.selectedRange
 
             guard !(skipsInitialModelDelivery && event.kind == .initial) else { return }
             self.applyObservedModelChange(
                 forceTextUpdate: event.kind == .initial,
                 observedRevision: revision
             )
-            self.applyObservedSelection(selectedRange)
+            self.applyObservedSelection(model.selectedRange)
         }
     }
 
@@ -71,6 +71,13 @@ extension SyntaxEditorView {
         applyObservedSelection(model.selectedRange)
     }
 
+    // Observation can deliver a programmatic change after the next input event.
+    func synchronizeBeforeEditing() {
+        guard lastAppliedDocumentRevision != model.textRevision else { return }
+        applyObservedModelChange()
+        applyObservedSelection(model.selectedRange)
+    }
+
     func applyObservedModelChange(forceTextUpdate: Bool = false, observedRevision: Int? = nil) {
         let revision = observedRevision ?? model.textRevision
         guard forceTextUpdate || revision != lastAppliedDocumentRevision else { return }
@@ -82,55 +89,51 @@ extension SyntaxEditorView {
 
         let previousText = text
         let nextText = model.text
-        let textNeedsUpdate = forceTextUpdate || !previousText.utf16.elementsEqual(nextText.utf16)
-
-        if textNeedsUpdate {
-            commandEngine.invalidateTransientState()
-            let change = model.latestTextChange
-            if change?.kind == .wholeDocumentReplacement {
-                activeUndoManager?.removeAllActions()
-            }
-            let previousSelection = selectedRange
-            // The highlighter may only patch its previous result when the
-            // storage went through the same single edit.
-            var highlightMutation: SyntaxEditorTextChange.Replacement?
-            if let change,
-               change.textRevision == revision,
-               change.kind == .incremental,
-               !forceTextUpdate,
-               lastAppliedDocumentRevision == revision - 1 {
-                performRawEdits(change.replacements, previousText: previousText)
-                highlightMutation = Self.highlightMutation(change)
-            } else {
-                replaceEntireStorageText(nextText)
-            }
-            let nextSelection: NSRange
-            if change?.kind == .wholeDocumentReplacement,
-               change?.selectedRange == NSRange(location: 0, length: 0) {
-                nextSelection = previousSelection
-            } else {
-                nextSelection = change?.selectedRange ?? previousSelection
-            }
-            let appliedSelection = clampedTextRange(nextSelection, in: nextText)
-            setSelectedRange(
-                appliedSelection,
-                preservesCommandState: true,
-                schedulesSelectionScroll: appliedSelection != previousSelection
-            )
-            updateTypingAttributes()
-            updateTextContainerForCurrentWrappingMode()
-            invalidateTextLayout()
-            scheduleHighlight(
-                source: nextText,
-                language: model.language,
-                revision: revision,
-                mutation: highlightMutation
-            )
+        commandEngine.invalidateTransientState()
+        let change = model.latestTextChange
+        // Undo ranges and composition belong to the text this view edited.
+        guardedUndoManager.discardEdits(
+            for: self, replacingDocument: change?.kind == .wholeDocumentReplacement
+        )
+        let previousSelection = selectedRange
+        // The highlighter may only patch its previous result when the
+        // storage went through the same single edit.
+        var highlightMutation: SyntaxEditorTextChange.Replacement?
+        if let change,
+           change.textRevision == revision,
+           change.kind == .incremental,
+           !forceTextUpdate,
+           lastAppliedDocumentRevision == revision - 1 {
+            performRawEdits(change.replacements, previousText: previousText)
+            highlightMutation = change.incrementalReplacement
         } else {
-            updateTypingAttributes()
+            replaceEntireStorageText(nextText)
         }
-
         lastAppliedDocumentRevision = revision
+        let nextSelection: NSRange
+        if change?.kind == .wholeDocumentReplacement,
+           change?.selectedRange == NSRange(location: 0, length: 0) {
+            nextSelection = previousSelection
+        } else {
+            nextSelection = change?.selectedRange ?? previousSelection
+        }
+        let appliedSelection = clampedTextRange(nextSelection, in: nextText)
+        setSelectedRange(
+            appliedSelection,
+            preservesCommandState: true,
+            schedulesSelectionScroll: appliedSelection != previousSelection
+        )
+        guard lastAppliedDocumentRevision == revision else { return }
+        updateTypingAttributes()
+        updateTextContainerForCurrentWrappingMode()
+        invalidateTextLayout()
+        scheduleHighlight(
+            source: nextText,
+            language: model.language,
+            revision: revision,
+            mutation: highlightMutation
+        )
+
         refreshKeyboardAccessoryState()
     }
 

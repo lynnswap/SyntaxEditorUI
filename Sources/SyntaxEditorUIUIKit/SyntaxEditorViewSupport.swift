@@ -1,36 +1,6 @@
 #if canImport(UIKit)
 import UIKit
 
-@MainActor
-final class SyntaxEditorReadOnlyGuardedUndoManager: UndoManager {
-    var allowsMutation: () -> Bool = { true }
-
-    override var canUndo: Bool {
-        guard allowsMutation() else { return false }
-        return super.canUndo
-    }
-
-    override var canRedo: Bool {
-        guard allowsMutation() else { return false }
-        return super.canRedo
-    }
-
-    override func undo() {
-        guard allowsMutation() else { return }
-        super.undo()
-    }
-
-    override func redo() {
-        guard allowsMutation() else { return }
-        super.redo()
-    }
-
-    override func undoNestedGroup() {
-        guard allowsMutation() else { return }
-        super.undoNestedGroup()
-    }
-}
-
 extension SyntaxEditorView {
 final class TextPosition: UITextPosition {
     let offset: Int

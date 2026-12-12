@@ -7,7 +7,7 @@ package protocol SyntaxLanguageSupport: Sendable {
 
     init()
 
-    func toggleComment(source: String, selection: NSRange) -> SyntaxLanguage.EditResult?
+    func toggleComment(source: String, selection: NSRange) -> SyntaxEditorEdit?
     func isInsideLiteralOrComment(source: String, location: Int) -> Bool
 }
 

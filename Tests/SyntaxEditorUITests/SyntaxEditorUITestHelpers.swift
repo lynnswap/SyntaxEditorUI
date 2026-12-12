@@ -914,6 +914,7 @@ function greet(name) {
 let visibleMidSyntaxEditorLocation = 20
 
 final class SyntaxEditorUITestInputDelegate: NSObject, UITextInputDelegate {
+    var textWillChangeHandler: (() -> Void)?
     var textWillChangeCount = 0
     var textDidChangeCount = 0
     var selectionWillChangeCount = 0
@@ -922,6 +923,7 @@ final class SyntaxEditorUITestInputDelegate: NSObject, UITextInputDelegate {
 
     func textWillChange(_ textInput: (any UITextInput)?) {
         textWillChangeCount += 1
+        textWillChangeHandler?()
     }
 
     func textDidChange(_ textInput: (any UITextInput)?) {
@@ -1221,10 +1223,12 @@ let syntaxEditorMenuItemModifierMask: NSEvent.ModifierFlags = [
 
 final class SyntaxEditorNotificationRecorder: NSObject {
     private(set) var count = 0
+    var onChange: (() -> Void)?
 
     @objc
     func record(_ notification: Notification) {
         count += 1
+        onChange?()
     }
 }
 

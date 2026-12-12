@@ -155,13 +155,9 @@ public final class SyntaxEditorModel {
         _ text: String,
         selectedRange: NSRange? = nil
     ) -> SyntaxEditorTextChange? {
-        let nextSelectedRange = SyntaxEditorRangeUtilities.clampedRange(
-            selectedRange ?? selectedRangeStorage,
-            utf16Length: text.utf16.count
-        )
-
+        let nextSelectedRange = selectedRange ?? selectedRangeStorage
         guard !textStorage.utf16.elementsEqual(text.utf16) else {
-            selectedRangeStorage = nextSelectedRange
+            self.selectedRange = nextSelectedRange
             return nil
         }
 
@@ -169,17 +165,11 @@ public final class SyntaxEditorModel {
             range: NSRange(location: 0, length: textStorage.utf16.count),
             replacement: text
         )
-        textStorage = text
-        selectedRangeStorage = nextSelectedRange
-        textRevision += 1
-        let change = SyntaxEditorTextChange(
-            textRevision: textRevision,
-            replacements: [replacement],
-            selectedRange: nextSelectedRange,
+        return commit(
+            SyntaxEditorEdit(replacement: replacement, selectedRange: nextSelectedRange),
+            resultingText: text,
             kind: .wholeDocumentReplacement
         )
-        latestTextChange = change
-        return change
     }
 
     /// Sets the language and replaces the document contents.
@@ -237,47 +227,23 @@ public final class SyntaxEditorModel {
         theme.resolved(for: language).base.font.size
     }
 
+    /// Records the text already produced by the native text storage.
     @discardableResult
-    package func commitTextReplacements(
-        _ replacements: [SyntaxEditorTextChange.Replacement],
-        selectedRange: NSRange
-    ) -> SyntaxEditorTextChange? {
-        guard !replacements.isEmpty else {
-            selectedRangeStorage = SyntaxEditorRangeUtilities.clampedRange(
-                selectedRange,
-                utf16Length: textStorage.utf16.count
-            )
-            return nil
-        }
-
-        textStorage = Self.applying(replacements, to: textStorage)
-        let nextSelectedRange = SyntaxEditorRangeUtilities.clampedRange(
-            selectedRange,
-            utf16Length: textStorage.utf16.count
-        )
-        selectedRangeStorage = nextSelectedRange
+    package func commit(
+        _ edit: SyntaxEditorEdit,
+        resultingText: String,
+        kind: SyntaxEditorTextChange.Kind = .incremental
+    ) -> SyntaxEditorTextChange {
+        textStorage = resultingText
+        selectedRange = edit.selectedRange
         textRevision += 1
         let change = SyntaxEditorTextChange(
             textRevision: textRevision,
-            replacements: replacements,
-            selectedRange: nextSelectedRange,
-            kind: .incremental
+            replacements: edit.replacements,
+            selectedRange: selectedRangeStorage,
+            kind: kind
         )
         latestTextChange = change
         return change
-    }
-
-    nonisolated package static func applying(
-        _ replacements: [SyntaxEditorTextChange.Replacement],
-        to source: String
-    ) -> String {
-        SyntaxEditorTextChange.applying(replacements, to: source)
-    }
-
-    nonisolated package static func inverseReplacements(
-        for replacements: [SyntaxEditorTextChange.Replacement],
-        in source: String
-    ) -> [SyntaxEditorTextChange.Replacement] {
-        SyntaxEditorTextChange.inverseReplacements(for: replacements, in: source)
     }
 }

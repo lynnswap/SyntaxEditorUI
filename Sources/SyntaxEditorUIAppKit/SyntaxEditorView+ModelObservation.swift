@@ -81,14 +81,14 @@
 
         _ = model.text
         let revision = model.textRevision
-        let selectedRange = model.selectedRange
+        _ = model.selectedRange
 
         guard !(skipsInitialModelDelivery && event.kind == .initial) else { return }
         self.applyObservedModelChange(
           forceTextUpdate: event.kind == .initial,
           observedRevision: revision
         )
-        self.applyObservedSelection(selectedRange)
+        self.applyObservedSelection(model.selectedRange)
       }
     }
 
@@ -114,6 +114,13 @@
       applyObservedSelection(model.selectedRange)
     }
 
+    // Observation can deliver a programmatic change after the next input event.
+    func synchronizeBeforeEditing() {
+      guard lastAppliedDocumentRevision != model.textRevision else { return }
+      applyObservedModelChange()
+      applyObservedSelection(model.selectedRange)
+    }
+
     func applyObservedModelChange(
       forceTextUpdate: Bool = false, observedRevision: Int? = nil
     ) {
@@ -126,53 +133,49 @@
       }
 
       let text = model.text
-      let textNeedsUpdate = forceTextUpdate || !textView.string.utf16.elementsEqual(text.utf16)
       var highlightMutation: SyntaxEditorTextChange.Replacement?
-      if textNeedsUpdate {
-        commandEngine.invalidateTransientState()
-        let change = model.latestTextChange
-        if change?.kind == .wholeDocumentReplacement {
-          activeUndoManager?.removeAllActions()
-        }
-        let canApplyIncrementally =
-          change.map {
-            $0.textRevision == revision
-              && $0.kind == .incremental
-              && !forceTextUpdate
-              && lastAppliedDocumentRevision == revision - 1
-          } ?? false
-        let didApplyIncrementally =
-          if canApplyIncrementally, let change {
-            applyStorageTextEdits(change.replacements)
-          } else {
-            false
-          }
-        if didApplyIncrementally {
-          highlightMutation = change.flatMap(Self.highlightMutation)
+      commandEngine.invalidateTransientState()
+      let change = model.latestTextChange
+      // Undo ranges and composition belong to the text this view edited.
+      guardedUndoManager.discardEdits(
+        for: self, replacingDocument: change?.kind == .wholeDocumentReplacement
+      )
+      if textView.hasMarkedText() { textView.unmarkText() }
+      let canApplyIncrementally =
+        change.map {
+          $0.textRevision == revision
+            && $0.kind == .incremental
+            && !forceTextUpdate
+            && lastAppliedDocumentRevision == revision - 1
+        } ?? false
+      let didApplyIncrementally =
+        if canApplyIncrementally, let change {
+          applyStorageTextEdits(change.replacements)
         } else {
-          replaceEntireStorageText(text)
+          false
         }
-        if let change,
-          !(change.kind == .wholeDocumentReplacement
-            && change.selectedRange == NSRange(location: 0, length: 0))
-        {
-          textView.setSelectedRange(change.selectedRange)
-        }
+      if didApplyIncrementally {
+        highlightMutation = change?.incrementalReplacement
+      } else {
+        replaceEntireStorageText(text)
       }
-
+      if let change,
+        !(change.kind == .wholeDocumentReplacement
+          && change.selectedRange == NSRange(location: 0, length: 0))
+      {
+        textView.setSelectedRange(change.selectedRange)
+      }
       updateTypingAttributes()
-      if textNeedsUpdate {
-        prepareSyntaxHighlightRenderingForPendingTextChange(
-          mutation: highlightMutation,
-          source: text
-        )
-        scheduleHighlight(
-          source: text,
-          language: model.language,
-          revision: revision,
-          mutation: highlightMutation
-        )
-      }
+      prepareSyntaxHighlightRenderingForPendingTextChange(
+        mutation: highlightMutation,
+        source: text
+      )
+      scheduleHighlight(
+        source: text,
+        language: model.language,
+        revision: revision,
+        mutation: highlightMutation
+      )
       lastAppliedDocumentRevision = revision
     }
 

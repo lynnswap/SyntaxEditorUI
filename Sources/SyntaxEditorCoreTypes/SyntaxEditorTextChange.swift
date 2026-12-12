@@ -122,7 +122,44 @@ public struct SyntaxEditorTextChange: Equatable, Sendable {
     }
 }
 
+/// A proposed edit uses the original document's coordinates and the resulting selection.
+/// An empty replacement list moves the selection without committing a revision.
+package struct SyntaxEditorEdit: Equatable, Sendable {
+    package let replacements: [SyntaxEditorTextChange.Replacement]
+    package let selectedRange: NSRange
+
+    package init(replacements: [SyntaxEditorTextChange.Replacement], selectedRange: NSRange) {
+        self.replacements = replacements
+        self.selectedRange = selectedRange
+    }
+
+    package init(replacement: SyntaxEditorTextChange.Replacement, selectedRange: NSRange) {
+        self.init(replacements: [replacement], selectedRange: selectedRange)
+    }
+
+    package func inverse(in source: String, selectedRange: NSRange) -> Self {
+        let nsSource = source as NSString
+        var delta = 0
+        let inverse = replacements.sorted { $0.location < $1.location }.map { edit in
+            let length = edit.replacement.utf16.count
+            let replacement = SyntaxEditorTextChange.Replacement(
+                location: edit.location + delta,
+                length: length,
+                replacement: nsSource.substring(with: edit.range)
+            )
+            delta += length - edit.length
+            return replacement
+        }
+        return Self(replacements: inverse, selectedRange: selectedRange)
+    }
+}
+
 extension SyntaxEditorTextChange {
+    package var incrementalReplacement: Replacement? {
+        guard kind == .incremental, replacements.count == 1 else { return nil }
+        return replacements.first
+    }
+
     package static func applying(
         _ replacements: [SyntaxEditorTextChange.Replacement],
         to source: String
@@ -132,28 +169,6 @@ extension SyntaxEditorTextChange {
             mutable.replaceCharacters(in: replacement.range, with: replacement.replacement)
         }
         return mutable as String
-    }
-
-    package static func inverseReplacements(
-        for replacements: [SyntaxEditorTextChange.Replacement],
-        in source: String
-    ) -> [SyntaxEditorTextChange.Replacement] {
-        let nsSource = source as NSString
-        var delta = 0
-        return replacements
-            .sorted { $0.range.location < $1.range.location }
-            .map { replacement in
-                let original = nsSource.substring(with: replacement.range)
-                let inverse = SyntaxEditorTextChange.Replacement(
-                    range: NSRange(
-                        location: replacement.range.location + delta,
-                        length: replacement.replacement.utf16.count
-                    ),
-                    replacement: original
-                )
-                delta += replacement.replacement.utf16.count - replacement.range.length
-                return inverse
-            }
     }
 }
 

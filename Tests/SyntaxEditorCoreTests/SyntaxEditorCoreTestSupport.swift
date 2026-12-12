@@ -4,22 +4,13 @@ import SyntaxEditorReferenceSamples
 import Testing
 @testable import SyntaxEditorCore
 
-func applying(_ result: EditorCommandEngine.Result?, to source: String) -> String? {
-    guard let result else { return nil }
-    return applyingIfValid(result.edits, to: source)
-}
-
-func applying(_ result: EditorCommandEngine.Result, to source: String) -> String {
-    SyntaxEditorModel.applying(result.edits, to: source)
-}
-
-func applying(_ edit: SyntaxLanguage.EditResult?, to source: String) -> String? {
+func applying(_ edit: SyntaxEditorEdit?, to source: String) -> String? {
     guard let edit else { return nil }
-    return applyingIfValid(edit.edits, to: source)
+    return applyingIfValid(edit.replacements, to: source)
 }
 
-func applying(_ edit: SyntaxLanguage.EditResult, to source: String) -> String {
-    SyntaxEditorModel.applying(edit.edits, to: source)
+func applying(_ edit: SyntaxEditorEdit, to source: String) -> String {
+    SyntaxEditorTextChange.applying(edit.replacements, to: source)
 }
 
 func applyingIfValid(_ edits: [SyntaxEditorTextChange.Replacement], to source: String) -> String? {
@@ -31,7 +22,7 @@ func applyingIfValid(_ edits: [SyntaxEditorTextChange.Replacement], to source: S
     }) else {
         return nil
     }
-    return SyntaxEditorModel.applying(edits, to: source)
+    return SyntaxEditorTextChange.applying(edits, to: source)
 }
 
 func highlightTokensMatch(_ lhs: [SyntaxEditorHighlighting.Token], _ rhs: [SyntaxEditorHighlighting.Token]) -> Bool {

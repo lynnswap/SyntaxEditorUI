@@ -156,7 +156,13 @@ extension SyntaxEditorUITests {
         editorView.decorateFindTextRange(NSRange(location: 4, length: 5), style: .highlighted)
 
         model.model.replaceText("let other = other")
+        editorView.findCoordinator?.replace(
+            foundTextRange: SyntaxEditorView.TextRange(nsRange: NSRange(location: 4, length: 5)),
+            document: 0,
+            withText: "stale"
+        )
         editorView.synchronizeDocumentForTesting()
+        #expect(model.model.text == "let other = other")
 
         #expect(editorView.findFoundRangesForTesting.isEmpty)
         #expect(editorView.findHighlightedRangesForTesting.isEmpty)

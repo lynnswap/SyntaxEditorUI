@@ -1,39 +1,7 @@
 #if canImport(AppKit)
   import AppKit
-  import ObservationBridge
   import SyntaxEditorCore
   import SyntaxEditorUICommon
-
-  enum EditorShortcutAction {
-    case indent
-    case outdent
-    case toggleComment
-    case toggleLineWrapping
-    case increaseFontSize
-    case decreaseFontSize
-    case resetFontSize
-  }
-
-  extension EditorShortcutAction {
-    init?(command: SyntaxEditorMenu.Command) {
-      switch command {
-      case .shiftRight:
-        self = .indent
-      case .shiftLeft:
-        self = .outdent
-      case .commentSelection:
-        self = .toggleComment
-      case .wrapLines:
-        self = .toggleLineWrapping
-      case .increaseFontSize:
-        self = .increaseFontSize
-      case .decreaseFontSize:
-        self = .decreaseFontSize
-      case .resetFontSize:
-        self = .resetFontSize
-      }
-    }
-  }
 
   extension SyntaxEditorView {
 
@@ -54,6 +22,13 @@
         return
       }
 
+      guard lastAppliedDocumentRevision == model.textRevision else {
+        clearPendingTextChangeState()
+        applyObservedModelChange(forceTextUpdate: true)
+        applyObservedSelection(model.selectedRange)
+        return
+      }
+
       let previousText = model.text
       let nextText = textView.string
       if isApplyingHighlight, nextText.utf16.elementsEqual(previousText.utf16) {
@@ -61,58 +36,31 @@
         return
       }
 
-      let change: SyntaxEditorTextChange?
       let mutation: SyntaxEditorTextChange.Replacement?
       switch pendingHighlightEdit {
-      case .incremental(let pendingMutation):
-        mutation = pendingMutation
-        change = model.commitTextReplacements(
-          [
-            SyntaxEditorTextChange.Replacement(
-              range: NSRange(location: pendingMutation.location, length: pendingMutation.length),
-              replacement: pendingMutation.replacement
-            )
-          ],
-          selectedRange: textView.selectedRange()
-        )
+      case .incremental(let replacement):
+        mutation = replacement
       case .fullReset:
         mutation = nil
-        change = model.replaceText(nextText, selectedRange: textView.selectedRange())
       case .none:
-        mutation = SyntaxEditorTextChange.Replacement.singleReplacement(
-          from: previousText, to: nextText)
-        if let mutation {
-          change = model.commitTextReplacements(
-            [
-              SyntaxEditorTextChange.Replacement(
-                range: NSRange(location: mutation.location, length: mutation.length),
-                replacement: mutation.replacement
-              )
-            ],
-            selectedRange: textView.selectedRange()
-          )
-        } else {
-          change = model.replaceText(nextText, selectedRange: textView.selectedRange())
-        }
+        mutation = .singleReplacement(from: previousText, to: nextText)
       }
-      guard let change else {
-        model.selectedRange = textView.selectedRange()
-        clearPendingTextChangeState()
-        return
+      let selection = textView.selectedRange()
+      let previousSelection = pendingUndoSelection ?? NSRange(location: 0, length: 0)
+      clearPendingTextChangeState()
+
+      let edit: SyntaxEditorEdit
+      let change: SyntaxEditorTextChange
+      if let mutation {
+        edit = SyntaxEditorEdit(replacement: mutation, selectedRange: selection)
+        change = model.commit(edit, resultingText: nextText)
+      } else {
+        guard let replacement = model.replaceText(nextText, selectedRange: selection) else { return }
+        change = replacement
+        edit = SyntaxEditorEdit(replacements: change.replacements, selectedRange: selection)
       }
       lastAppliedDocumentRevision = change.textRevision
-
-      let previousSelection = pendingUndoSelection
-      clearPendingTextChangeState()
-      if !isApplyingUndoRedo {
-        registerUndoForTextInput(
-          previousText: previousText,
-          nextText: nextText,
-          previousSelection: previousSelection,
-          nextSelection: textView.selectedRange(),
-          mutation: mutation
-        )
-      }
+      registerUndo(for: edit, in: previousText, previousSelection: previousSelection)
       prepareSyntaxHighlightRenderingForPendingTextChange(
         mutation: mutation,
         source: nextText
@@ -173,11 +121,7 @@
       }
 
       pendingHighlightEdit = .incremental(
-        SyntaxEditorTextChange.Replacement(
-          location: affectedCharRange.location,
-          length: affectedCharRange.length,
-          replacement: replacementString
-        )
+        SyntaxEditorTextChange.Replacement(range: affectedCharRange, replacement: replacementString)
       )
 
       let source = textView.string
@@ -212,6 +156,7 @@
         return false
       }
 
+      synchronizeBeforeEditing()
       switch commandSelector {
       case #selector(NSResponder.insertTab(_:)):
         return runInsertTabCommand()
@@ -259,169 +204,71 @@
       }
     }
 
-    var activeUndoManager: UndoManager? {
-      textView.undoManager ?? fallbackUndoManager
-    }
+    private func applyCommandResult(_ edit: SyntaxEditorEdit, reversing counterpart: SyntaxEditorEdit? = nil) {
+      guard model.isEditable else { return }
 
-    private func applyCommandResult(_ result: EditorCommandEngine.Result) {
-      guard model.isEditable else {
+      guard lastAppliedDocumentRevision == model.textRevision else {
+        synchronizeBeforeEditing()
         return
       }
-
+      let document = model
+      let revision = document.textRevision
       let previousText = textView.string
       let previousSelection = textView.selectedRange()
-      let textChanged = !result.edits.isEmpty
-      let nextText =
-        textChanged
-        ? SyntaxEditorModel.applying(result.edits, to: previousText)
-        : previousText
-
-      let undoState:
-        (restore: EditorCommandEngine.UndoState, counterpart: EditorCommandEngine.UndoState)? =
-          if textChanged, !isApplyingUndoRedo {
-            (
-              EditorCommandEngine.UndoState(
-                edits: SyntaxEditorModel.inverseReplacements(for: result.edits, in: previousText),
-                selectedRange: previousSelection
-              ),
-              EditorCommandEngine.UndoState(
-                edits: result.edits,
-                selectedRange: result.selectedRange
-              )
-            )
-          } else {
-            nil
-          }
+      let textChanged = !edit.replacements.isEmpty
+      if textView.hasMarkedText() { textView.unmarkText() }
 
       isApplyingModel = true
-      if textChanged, !applyTextEdits(result.edits) {
+      if textChanged, !applyTextEdits(edit.replacements) {
         isApplyingModel = false
         return
       }
       isApplyingCommandSelection = true
-      textView.setSelectedRange(result.selectedRange)
+      textView.setSelectedRange(edit.selectedRange)
       isApplyingCommandSelection = false
       textView.typingAttributes = baseAttributes()
       isApplyingModel = false
-      if !textChanged {
-        model.selectedRange = textView.selectedRange()
-      }
-
       clearPendingTextChangeState()
 
-      if let undoState {
-        registerUndoAction(restore: undoState.restore, counterpart: undoState.counterpart)
+      guard model === document, document.textRevision == revision else {
+        applyObservedModelChange(forceTextUpdate: true)
+        applyObservedSelection(model.selectedRange)
+        return
       }
-
-      var change: SyntaxEditorTextChange?
-      if textChanged {
-        change = model.commitTextReplacements(result.edits, selectedRange: result.selectedRange)
-        lastAppliedDocumentRevision = change?.textRevision ?? lastAppliedDocumentRevision
-      }
-
-      if textChanged {
-        let mutation = change.flatMap(Self.highlightMutation)
-        prepareSyntaxHighlightRenderingForPendingTextChange(
-          mutation: mutation,
-          source: nextText
-        )
-        scheduleHighlight(
-          source: nextText,
-          language: model.language,
-          revision: change?.textRevision ?? model.textRevision,
-          mutation: mutation
-        )
-      } else {
+      guard textChanged else {
+        model.selectedRange = textView.selectedRange()
         applyMatchingBracketHighlight()
-      }
-    }
-
-    private func registerUndoAction(
-      restore: EditorCommandEngine.UndoState, counterpart: EditorCommandEngine.UndoState
-    ) {
-      guard restore != counterpart else { return }
-      guard let activeUndoManager = activeUndoManager else { return }
-
-      registerUndoAction(restore: restore, counterpart: counterpart, in: activeUndoManager)
-    }
-
-    private func registerUndoForTextInput(
-      previousText: String,
-      nextText: String,
-      previousSelection: NSRange?,
-      nextSelection: NSRange,
-      mutation: SyntaxEditorTextChange.Replacement?
-    ) {
-      let edits: [SyntaxEditorTextChange.Replacement]
-      let restoreEdits: [SyntaxEditorTextChange.Replacement]
-      if let mutation {
-        edits = [
-          SyntaxEditorTextChange.Replacement(
-            range: NSRange(location: mutation.location, length: mutation.length),
-            replacement: mutation.replacement
-          )
-        ]
-        restoreEdits = SyntaxEditorModel.inverseReplacements(for: edits, in: previousText)
-      } else {
-        edits = [
-          SyntaxEditorTextChange.Replacement(
-            range: NSRange(location: 0, length: previousText.utf16.count),
-            replacement: nextText
-          )
-        ]
-        restoreEdits = [
-          SyntaxEditorTextChange.Replacement(
-            range: NSRange(location: 0, length: nextText.utf16.count),
-            replacement: previousText
-          )
-        ]
-      }
-
-      registerUndoAction(
-        restore: EditorCommandEngine.UndoState(
-          edits: restoreEdits,
-          selectedRange: previousSelection ?? NSRange(location: 0, length: 0)
-        ),
-        counterpart: EditorCommandEngine.UndoState(
-          edits: edits,
-          selectedRange: nextSelection
-        )
-      )
-    }
-
-    private func registerUndoAction(
-      restore: EditorCommandEngine.UndoState,
-      counterpart: EditorCommandEngine.UndoState,
-      in undoManager: UndoManager
-    ) {
-      guard restore != counterpart else { return }
-
-      undoManager.registerUndo(withTarget: self) { target in
-        target.applyUndoAction(restore: restore, counterpart: counterpart)
-      }
-
-      if !undoManager.isUndoing, !undoManager.isRedoing {
-        undoManager.setActionName("Edit")
-      }
-    }
-
-    private func applyUndoAction(
-      restore: EditorCommandEngine.UndoState, counterpart: EditorCommandEngine.UndoState
-    ) {
-      guard model.isEditable else {
         return
       }
 
-      registerUndoAction(restore: counterpart, counterpart: restore)
-
-      isApplyingUndoRedo = true
-      applyCommandResult(
-        EditorCommandEngine.Result(
-          edits: restore.edits,
-          selectedRange: restore.selectedRange
-        )
+      let nextText = textView.string
+      let change = model.commit(edit, resultingText: nextText)
+      lastAppliedDocumentRevision = change.textRevision
+      registerUndo(for: edit, in: previousText, previousSelection: previousSelection, reversing: counterpart)
+      prepareSyntaxHighlightRenderingForPendingTextChange(
+        mutation: change.incrementalReplacement,
+        source: nextText
       )
-      isApplyingUndoRedo = false
+      scheduleHighlight(
+        source: nextText,
+        language: model.language,
+        revision: change.textRevision,
+        mutation: change.incrementalReplacement
+      )
+      textView.didChangeTextNotification()
+    }
+
+    private func registerUndo(
+      for edit: SyntaxEditorEdit,
+      in source: String,
+      previousSelection: NSRange,
+      reversing counterpart: SyntaxEditorEdit? = nil
+    ) {
+      guardedUndoManager.register(
+        edit, in: source, previousSelection: previousSelection, reversing: counterpart, target: self
+      ) {
+        $0.applyCommandResult($1, reversing: $2)
+      }
     }
 
     private func applyTextEdits(_ edits: [SyntaxEditorTextChange.Replacement]) -> Bool {
@@ -430,48 +277,27 @@
         return false
       }
 
-      let undoManager = activeUndoManager
-      let disablesUndoRegistration = undoManager?.isUndoRegistrationEnabled == true
-      if disablesUndoRegistration {
-        undoManager?.disableUndoRegistration()
-      }
-      defer {
-        if disablesUndoRegistration {
-          undoManager?.enableUndoRegistration()
-        }
-      }
-
-      let affectedRanges = validationEdits.map(\.range)
-      let replacementStrings = validationEdits.map(\.replacement)
-      guard
-        textView.shouldChangeText(inRanges: affectedRanges, replacementStrings: replacementStrings)
-      else {
-        return false
-      }
-
-      guard applyStorageTextEdits(edits) else { return false }
-      textView.didChangeTextNotification()
-      return true
+      guard textView.shouldChangeText(
+        inRanges: validationEdits.map(\.range),
+        replacementStrings: validationEdits.map(\.replacement)
+      ) else { return false }
+      return applyStorageTextEdits(edits)
     }
 
-    func canHandleShortcut(_ action: EditorShortcutAction) -> Bool {
-      switch action {
-      case .indent, .outdent, .toggleComment:
-        model.isEditable && model.language.supportsCodeEditingCommands
-      case .toggleLineWrapping, .increaseFontSize, .decreaseFontSize, .resetFontSize:
-        true
-      }
+    func canHandleShortcut(_ command: SyntaxEditorMenu.Command) -> Bool {
+      !command.isEditingCommand || (model.isEditable && model.language.supportsCodeEditingCommands)
     }
 
-    func handleShortcut(_ action: EditorShortcutAction) -> Bool {
+    func handleShortcut(_ action: SyntaxEditorMenu.Command) -> Bool {
+      if action.isEditingCommand { synchronizeBeforeEditing() }
       switch action {
-      case .indent:
+      case .shiftRight:
         return runIndentCommand()
-      case .outdent:
+      case .shiftLeft:
         return runOutdentCommand()
-      case .toggleComment:
+      case .commentSelection:
         return runToggleCommentCommand()
-      case .toggleLineWrapping:
+      case .wrapLines:
         return runToggleLineWrappingCommand()
       case .increaseFontSize:
         model.increaseFontSize()

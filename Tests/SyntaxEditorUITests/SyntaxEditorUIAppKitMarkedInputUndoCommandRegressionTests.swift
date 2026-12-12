@@ -70,6 +70,62 @@ extension SyntaxEditorUITests {
         #expect(recorder.count == 1)
     }
 
+    @Test("Changing the document from a text notification ends the previous edit")
+    @MainActor
+    func switchDocumentInTextNotification() {
+        let editor = SyntaxEditorView(model: SyntaxEditorModel(text: "abc", language: .swift))
+        let next = SyntaxEditorModel(text: "xyz")
+        let recorder = SyntaxEditorNotificationRecorder()
+        NotificationCenter.default.addObserver(
+            recorder, selector: #selector(SyntaxEditorNotificationRecorder.record(_:)),
+            name: NSText.didChangeNotification, object: editor.textView
+        )
+        defer { NotificationCenter.default.removeObserver(recorder) }
+        recorder.onChange = { editor.model.text = "z" }
+        editor.textView.setMarkedText(
+            "かな", selectedRange: NSRange(location: 2, length: 0), replacementRange: editor.selectedRange
+        )
+        #expect(!editor.textView.hasMarkedText())
+
+        recorder.onChange = nil
+        editor.textView.setMarkedText(
+            "か", selectedRange: NSRange(location: 1, length: 0), replacementRange: editor.selectedRange
+        )
+        recorder.onChange = { editor.update(model: next) }
+        editor.textView.insertText("(", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(!editor.textView.hasMarkedText())
+        #expect(editor.model === next)
+        #expect(next.textRevision == 0)
+        #expect(editor.textView.undoManager?.canUndo == false)
+    }
+
+    @Test("New input during grouped undo invalidates the remaining ranges")
+    @MainActor
+    func inputDuringGroupedUndo() throws {
+        let editor = SyntaxEditorView(model: SyntaxEditorModel(language: .plainText))
+        let manager = try #require(editor.textView.undoManager)
+        manager.groupsByEvent = false
+        manager.beginUndoGrouping()
+        editor.textView.insertText("a", replacementRange: editor.selectedRange)
+        editor.textView.insertText("b", replacementRange: editor.selectedRange)
+        manager.endUndoGrouping()
+
+        let recorder = SyntaxEditorNotificationRecorder()
+        NotificationCenter.default.addObserver(
+            recorder, selector: #selector(SyntaxEditorNotificationRecorder.record(_:)),
+            name: NSText.didChangeNotification, object: editor.textView
+        )
+        defer { NotificationCenter.default.removeObserver(recorder) }
+        recorder.onChange = {
+            recorder.onChange = nil
+            editor.textView.insertText("x", replacementRange: editor.selectedRange)
+        }
+        manager.undo()
+        try #require(editor.text == "ax")
+        manager.undo()
+        #expect(editor.text == "a")
+    }
+
     @Test("SyntaxEditorView syncs macOS multi-range replacements from the final text")
     @MainActor
     func syntaxEditorViewMacMultiRangeReplacementSyncsFinalText() async {

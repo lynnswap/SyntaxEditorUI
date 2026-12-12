@@ -28,7 +28,7 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
     /// To display another model instance, call ``update(model:)``.
     public internal(set) var model: SyntaxEditorModel
 
-    let guardedUndoManager = SyntaxEditorReadOnlyGuardedUndoManager()
+    let guardedUndoManager = EditorUndoManager()
     let textSystem = EditorTextSystem()
     let textContentView = SyntaxEditorView.TextContentView()
     weak var comparisonLayout: SyntaxEditorComparisonTextLayout?
@@ -47,7 +47,7 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
     let highlightCoordinator: HighlightRequestCoordinator
     let commandEngine = EditorCommandEngine()
     var isApplyingModel = false
-    var isApplyingUndoRedo = false
+    var isApplyingUndoRedo: Bool { guardedUndoManager.isApplyingEdit }
     var isApplyingCommandSelection = false
     var lastAppliedLanguageIdentifier: String?
     var matchedBracketRanges: [NSRange] = []

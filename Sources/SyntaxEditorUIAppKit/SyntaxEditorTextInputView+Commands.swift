@@ -13,19 +13,19 @@ extension SyntaxEditorTextInputView {
     }
 
     @objc func syntaxEditorShiftRight(_ sender: Any?) {
-        _ = shortcutHandler?(.indent)
+        _ = shortcutHandler?(.shiftRight)
     }
 
     @objc func syntaxEditorShiftLeft(_ sender: Any?) {
-        _ = shortcutHandler?(.outdent)
+        _ = shortcutHandler?(.shiftLeft)
     }
 
     @objc func syntaxEditorCommentSelection(_ sender: Any?) {
-        _ = shortcutHandler?(.toggleComment)
+        _ = shortcutHandler?(.commentSelection)
     }
 
     @objc func syntaxEditorToggleLineWrapping(_ sender: Any?) {
-        _ = shortcutHandler?(.toggleLineWrapping)
+        _ = shortcutHandler?(.wrapLines)
     }
 
     @objc func syntaxEditorIncreaseFontSize(_ sender: Any?) {
@@ -62,9 +62,8 @@ extension SyntaxEditorTextInputView {
         if item.action == #selector(selectAll(_:)) {
             return isSelectable
         }
-        if let command = SyntaxEditorMenu.Command(selector: item.action),
-           let action = EditorShortcutAction(command: command) {
-            let canHandle = shortcutValidator?(action) ?? true
+        if let command = SyntaxEditorMenu.Command(selector: item.action) {
+            let canHandle = shortcutValidator?(command) ?? true
             if command == .wrapLines, let menuItem = item as? NSMenuItem {
                 menuItem.state = lineWrappingStateProvider?() == true ? .on : .off
             }
@@ -92,6 +91,7 @@ extension SyntaxEditorTextInputView {
     }
 
     @objc func cut(_ sender: Any?) {
+        prepareForEditing?()
         guard isEditable,
               copySelectionToPasteboard()
         else {
@@ -105,6 +105,7 @@ extension SyntaxEditorTextInputView {
     }
 
     @objc func paste(_ sender: Any?) {
+        prepareForEditing?()
         guard isEditable,
               let pastedString = NSPasteboard.general.string(forType: .string)
         else {
@@ -119,6 +120,7 @@ extension SyntaxEditorTextInputView {
     }
 
     @objc func delete(_ sender: Any?) {
+        prepareForEditing?()
         guard isEditable,
               selectedRangeStorage.length > 0
         else {
@@ -132,6 +134,7 @@ extension SyntaxEditorTextInputView {
     }
 
     func deleteBackward() {
+        prepareForEditing?()
         if selectedRangeStorage.length > 0 {
             replaceText(in: selectedRangeStorage, with: "", selectedRange: NSRange(location: selectedRangeStorage.location, length: 0))
         } else if selectedRangeStorage.location > 0 {
@@ -142,6 +145,7 @@ extension SyntaxEditorTextInputView {
     }
 
     func deleteForward() {
+        prepareForEditing?()
         if selectedRangeStorage.length > 0 {
             replaceText(in: selectedRangeStorage, with: "", selectedRange: NSRange(location: selectedRangeStorage.location, length: 0))
         } else if selectedRangeStorage.location < storage.length {

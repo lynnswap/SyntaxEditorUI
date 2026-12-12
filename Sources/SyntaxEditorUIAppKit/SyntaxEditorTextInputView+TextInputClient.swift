@@ -60,37 +60,25 @@ extension SyntaxEditorTextInputView {
 
     func didChangeTextNotification() {
         NotificationCenter.default.post(name: NSText.didChangeNotification, object: self)
-        didChangeText?()
+        prepareForEditing?()
     }
 
     func breakUndoCoalescing() {}
 
     func insertText(_ string: Any, replacementRange: NSRange) {
+        prepareForEditing?()
         guard isEditable else { return }
         let replacement = (string as? NSAttributedString)?.string ?? "\(string)"
-        let markedRange = markedTextRangeStorage
-        let markedAttributedString = markedTextAttributedStringStorage
-        let range = markedRange ?? effectiveReplacementRange(replacementRange)
-        if let markedRange {
-            markedTextRangeStorage = nil
-            markedTextAttributedStringStorage = nil
-            invalidateSyntaxRenderingAttributesForMarkedTextChange(from: markedRange, to: nil)
-        }
-        let didReplace = replaceText(
+        let range = markedTextRangeStorage ?? effectiveReplacementRange(replacementRange)
+        replaceText(
             in: range,
             with: replacement,
             selectedRange: NSRange(location: range.location + replacement.utf16.count, length: 0)
         )
-        if !didReplace {
-            markedTextRangeStorage = markedRange
-            markedTextAttributedStringStorage = markedAttributedString
-            if let markedRange {
-                invalidateSyntaxRenderingAttributesForMarkedTextChange(from: nil, to: markedRange)
-            }
-        }
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        prepareForEditing?()
         guard isEditable else { return }
         let attributedReplacement = markedTextAttributedReplacement(from: string)
         let replacement = attributedReplacement.string
@@ -111,6 +99,7 @@ extension SyntaxEditorTextInputView {
         markedTextAttributedStringStorage = replacement.isEmpty ? nil : attributedReplacement
         applyMarkedTextAttributes()
         invalidateSyntaxRenderingAttributesForMarkedTextChange(from: previousMarkedRange, to: markedRange)
+        didChangeTextNotification()
     }
 
     func unmarkText() {
@@ -238,11 +227,13 @@ extension SyntaxEditorTextInputView {
     }
 
     func shouldReplaceCharacters(inRanges ranges: [NSValue], with strings: [String]) -> Bool {
+        prepareForEditing?()
         let affectedRanges = ranges.map(\.rangeValue)
         return shouldChangeText?(affectedRanges, strings) ?? true
     }
 
     func replaceCharacters(in range: NSRange, with string: String) {
+        prepareForEditing?()
         let clampedRange = SyntaxEditorRangeUtilities.clampedRange(range, utf16Length: storage.length)
         replaceText(
             in: clampedRange,
@@ -274,21 +265,26 @@ extension SyntaxEditorTextInputView {
 
     @discardableResult
     func replaceText(in range: NSRange, with replacement: String, selectedRange: NSRange) -> Bool {
-        replaceText(
+        guard replaceText(
             in: range,
             with: NSAttributedString(string: replacement, attributes: typingAttributes),
-            selectedRange: selectedRange
-        )
+            selectedRange: selectedRange,
+            commitsMarkedText: true
+        ) else { return false }
+        didChangeTextNotification()
+        return true
     }
 
     @discardableResult
-    func replaceText(
+    private func replaceText(
         in range: NSRange,
         with attributedReplacement: NSAttributedString,
-        selectedRange: NSRange
+        selectedRange: NSRange,
+        commitsMarkedText: Bool = false
     ) -> Bool {
         let replacement = attributedReplacement.string
         guard shouldChangeText(inRanges: [range], replacementStrings: [replacement]) else { return false }
+        if commitsMarkedText, hasMarkedText() { unmarkText() }
         let previousSource = storage.string
         textFinder.noteClientStringWillChange()
         textContentStorage.performEditingTransaction {
@@ -302,7 +298,7 @@ extension SyntaxEditorTextInputView {
         invalidateTextLayout()
         rebuildFindHighlightRangeIndex()
         updateFindHighlightsForVisibleFragments()
-        didChangeTextNotification()
+        didChangeText?()
         return true
     }
 

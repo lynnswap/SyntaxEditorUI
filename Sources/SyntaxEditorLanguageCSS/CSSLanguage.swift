@@ -16,7 +16,7 @@ package struct CSSLanguage: SyntaxLanguageSupport {
         )
     }
 
-    package func toggleComment(source: String, selection: NSRange) -> SyntaxLanguage.EditResult? {
+    package func toggleComment(source: String, selection: NSRange) -> SyntaxEditorEdit? {
         SyntaxLanguageTextUtilities.toggleWrappedComment(
             source: source,
             selection: selection,

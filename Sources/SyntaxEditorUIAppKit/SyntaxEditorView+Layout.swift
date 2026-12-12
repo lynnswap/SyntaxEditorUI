@@ -34,6 +34,9 @@
       textView.didChangeSelection = { [weak self] in
         self?.textSelectionDidChange()
       }
+      textView.prepareForEditing = { [weak self] in
+        self?.synchronizeBeforeEditing()
+      }
       textView.shouldChangeText = { [weak self] ranges, replacements in
         self?.textShouldChange(inRanges: ranges, replacementStrings: replacements) ?? true
       }

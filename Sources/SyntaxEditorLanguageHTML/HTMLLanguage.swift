@@ -18,7 +18,7 @@ package struct HTMLLanguage: SyntaxLanguageSupport {
         )
     }
 
-    package func toggleComment(source: String, selection: NSRange) -> SyntaxLanguage.EditResult? {
+    package func toggleComment(source: String, selection: NSRange) -> SyntaxEditorEdit? {
         let nsSource = source as NSString
         let safeSelection = SyntaxEditorRangeUtilities.clampedRange(selection, utf16Length: nsSource.length)
         let selectionEnd = safeSelection.location + safeSelection.length
@@ -161,7 +161,7 @@ private extension HTMLLanguage {
         source: String,
         selection: NSRange,
         context: EmbeddedRawTextContext
-    ) -> SyntaxLanguage.EditResult? {
+    ) -> SyntaxEditorEdit? {
         let nsSource = source as NSString
         let embeddedSource = nsSource.substring(with: context.range)
         let embeddedSelection = NSRange(
@@ -175,7 +175,7 @@ private extension HTMLLanguage {
             return nil
         }
 
-        let edits = embeddedEdit.edits.map {
+        let edits = embeddedEdit.replacements.map {
             SyntaxEditorTextChange.Replacement(
                 range: NSRange(
                     location: context.range.location + $0.range.location,
@@ -184,8 +184,8 @@ private extension HTMLLanguage {
                 replacement: $0.replacement
             )
         }
-        return SyntaxLanguage.EditResult(
-            edits: edits,
+        return SyntaxEditorEdit(
+            replacements: edits,
             selectedRange: NSRange(
                 location: context.range.location + embeddedEdit.selectedRange.location,
                 length: embeddedEdit.selectedRange.length
