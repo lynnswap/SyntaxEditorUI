@@ -224,7 +224,11 @@
         return
       }
       isApplyingCommandSelection = true
-      textView.setSelectedRange(edit.selectedRange)
+      if textChanged {
+        textView.finishTextEdit(selectedRange: edit.selectedRange)
+      } else {
+        textView.setSelectedRange(edit.selectedRange)
+      }
       isApplyingCommandSelection = false
       textView.typingAttributes = baseAttributes()
       isApplyingModel = false

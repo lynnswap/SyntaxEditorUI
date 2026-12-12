@@ -217,7 +217,8 @@ extension SyntaxEditorView {
             markedTextUndoAnchor = nil
         }
         markedRange = nil
-        invalidateTextLayout()
+        layoutManager.textSelectionNavigation.flushLayoutCache()
+        setNeedsTextLayout()
     }
 
     func applyCommandResult(_ edit: SyntaxEditorEdit) {

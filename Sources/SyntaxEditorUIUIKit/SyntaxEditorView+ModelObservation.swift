@@ -70,7 +70,6 @@ extension SyntaxEditorView {
         guard model === document, lastAppliedDocumentRevision == revision else { return }
         updateTypingAttributes()
         updateTextContainerForCurrentWrappingMode()
-        invalidateTextLayout()
         scheduleHighlight(
             source: nextText,
             language: model.language,
@@ -174,6 +173,7 @@ extension SyntaxEditorView {
         invalidateFindResultsAfterTextChange()
         markedRange = nil
         markedTextUndoAnchor = nil
+        invalidateTextLayout()
         syncTextLayoutSelection()
     }
 

@@ -98,7 +98,7 @@
       } else {
         replaceEntireStorageText(text)
       }
-      textView.setSelectedRange(model.selectedRange)
+      textView.finishTextEdit(selectedRange: model.selectedRange)
       updateTypingAttributes()
       prepareSyntaxHighlightRenderingForPendingTextChange(
         mutation: highlightMutation,
