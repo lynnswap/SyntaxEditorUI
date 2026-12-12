@@ -13,22 +13,6 @@ extension SyntaxEditorView {
         textSystem.textStorage
     }
 
-    internal var textStorage: NSTextStorage {
-        storage
-    }
-
-    internal var textLayoutManager: NSTextLayoutManager? {
-        layoutManager
-    }
-
-    internal var textContainer: NSTextContainer {
-        container
-    }
-
-    internal var attributedText: NSAttributedString? {
-        storage.copy() as? NSAttributedString
-    }
-
     /// The native find interaction, or `nil` when find is disabled.
     ///
     /// Use this interaction to present the system find interface. The editor

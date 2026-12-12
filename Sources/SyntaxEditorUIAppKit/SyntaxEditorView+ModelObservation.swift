@@ -212,7 +212,7 @@
       textSystem.styleStore.updateBaseForeground(nextBaseForeground, textLength: textStorage.length)
       let fullRange = NSRange(location: 0, length: textStorage.length)
       if fullRange.length > 0 {
-        TextEditingTransaction.perform(on: textSystem.textContentStorage) { textStorage in
+        textSystem.performEditingTransaction { textStorage in
           textStorage.addAttribute(.foregroundColor, value: nextBaseForeground, range: fullRange)
         }
       }

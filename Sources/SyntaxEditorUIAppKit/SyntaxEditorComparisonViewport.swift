@@ -326,7 +326,7 @@ final class SyntaxEditorComparisonViewport: NSObject {
         let visible = editor.textView.convert(editor.contentView.bounds, from: editor.contentView)
         if let displayed = displayedFrame(), displayed.minY < visible.maxY, displayed.maxY > visible.minY { return false }
         let offset = min(range.location, max(0, editor.textStorage.length - 1))
-        if let location = editor.textView.textLocation(forUTF16Offset: offset) {
+        if let location = editor.textView.textSystem.textLocation(forUTF16Offset: offset) {
             let estimate = editor.layoutManager.textViewportLayoutController.relocateViewport(to: location)
             scroll(editor, to: estimate)
             editor.textView.layoutVisibleViewport()

@@ -166,7 +166,7 @@ extension SyntaxEditorTextInputView {
     func syntaxRenderingAttributeTargetRangesForTesting(
         in textLayoutFragment: NSTextLayoutFragment
     ) -> [NSRange] {
-        let fragmentRange = textRange(for: textLayoutFragment)
+        let fragmentRange = textSystem.utf16Range(for: textLayoutFragment)
         guard fragmentRange.length > 0 else { return [] }
         return syntaxRenderingAttributeTargetRanges(
             in: textLayoutFragment,

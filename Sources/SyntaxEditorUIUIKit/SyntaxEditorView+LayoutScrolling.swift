@@ -310,10 +310,6 @@ extension SyntaxEditorView {
         )
     }
 
-    func textRange(for layoutFragment: NSTextLayoutFragment) -> NSRange {
-        textSystem.utf16Range(for: layoutFragment)
-    }
-
     static func optionalColorsEqual(_ lhs: CGColor?, _ rhs: CGColor?) -> Bool {
         switch (lhs, rhs) {
         case (.none, .none):
@@ -329,10 +325,8 @@ extension SyntaxEditorView {
         guard !ranges.isEmpty else { return [] }
 
         let fragmentLocalBounds = CGRect(origin: .zero, size: layoutFragmentFrame.size)
-        return TextLayoutGeometry.standardRects(
-            layoutManager: layoutManager,
-            rangeConverter: textSystem.rangeConverter,
-            ranges: ranges,
+        return textSystem.textSegmentRects(
+            for: ranges,
             offsetBy: layoutFragmentFrame.origin
         )
         .filter { $0.intersects(fragmentLocalBounds) }
@@ -395,7 +389,7 @@ extension SyntaxEditorView {
         for range in ranges {
             let clamped = SyntaxEditorRangeUtilities.clampedRange(range, utf16Length: storage.length)
             guard clamped.length > 0,
-                  let textRange = textRange(forUTF16Range: clamped)
+                  let textRange = textSystem.textRange(forUTF16Range: clamped)
             else {
                 continue
             }
@@ -413,7 +407,7 @@ extension SyntaxEditorView {
         // validator. Mirrors the AppKit input view.
         var didInvalidateFragment = false
         for case let fragmentView as SyntaxEditorView.TextLayoutFragmentView in textContentView.subviews {
-            let fragmentRange = textRange(for: fragmentView.layoutFragment)
+            let fragmentRange = textSystem.utf16Range(for: fragmentView.layoutFragment)
             guard !TextLayoutGeometry.ranges(invalidatedRanges, intersecting: fragmentRange).isEmpty else {
                 continue
             }
@@ -431,7 +425,7 @@ extension SyntaxEditorView {
 
         var didInvalidateFragment = false
         for case let fragmentView as SyntaxEditorView.TextLayoutFragmentView in textContentView.subviews {
-            let fragmentRange = textRange(for: fragmentView.layoutFragment)
+            let fragmentRange = textSystem.utf16Range(for: fragmentView.layoutFragment)
             guard !TextLayoutGeometry.ranges(ranges, intersecting: fragmentRange).isEmpty else {
                 continue
             }
@@ -779,24 +773,8 @@ extension SyntaxEditorView {
         guard let viewportRange = layoutManager.textViewportLayoutController.viewportRange else {
             return nil
         }
-        let range = utf16Range(for: viewportRange)
+        let range = textSystem.utf16Range(for: viewportRange)
         return range.length > 0 ? range : nil
-    }
-
-    func textLocation(forUTF16Offset offset: Int) -> NSTextLocation? {
-        textSystem.textLocation(forUTF16Offset: offset)
-    }
-
-    func utf16Offset(for textLocation: NSTextLocation) -> Int {
-        textSystem.utf16Offset(for: textLocation)
-    }
-
-    func textRange(forUTF16Range range: NSRange) -> NSTextRange? {
-        textSystem.textRange(forUTF16Range: range)
-    }
-
-    func utf16Range(for textRange: NSTextRange) -> NSRange {
-        textSystem.utf16Range(for: textRange)
     }
 
     func clampedTextRange(_ range: NSRange) -> NSRange {
@@ -808,9 +786,7 @@ extension SyntaxEditorView {
     }
 
     func clampedTextRange(_ range: NSRange, utf16Length: Int) -> NSRange {
-        let location = min(max(0, range.location), utf16Length)
-        let length = min(max(0, range.length), utf16Length - location)
-        return NSRange(location: location, length: length)
+        SyntaxEditorRangeUtilities.clampedRange(range, utf16Length: utf16Length)
     }
 
     func string(in range: NSRange) -> String? {

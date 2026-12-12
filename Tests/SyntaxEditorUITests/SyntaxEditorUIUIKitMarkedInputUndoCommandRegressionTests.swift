@@ -684,7 +684,7 @@ extension SyntaxEditorUITests {
         let renderedState = await delivery.values {
             SyntaxEditorRenderedEditorState(
                 isEditable: editorView.isEditable,
-                wrapsLines: editorView.textContainer.widthTracksTextView
+                wrapsLines: editorView.container.widthTracksTextView
             )
         }
 
@@ -710,7 +710,7 @@ extension SyntaxEditorUITests {
         )
         layoutIOSEditorView(editorView)
         #expect(editorView.contentSize.width > editorView.bounds.width + 1)
-        #expect(editorView.textContainer.size.width > editorView.bounds.width)
+        #expect(editorView.container.size.width > editorView.bounds.width)
         #expect(iOSEditorLineBreakMode(editorView) == .byClipping)
 
         editorView.setContentOffset(CGPoint(x: 24, y: 0), animated: false)
@@ -721,7 +721,7 @@ extension SyntaxEditorUITests {
         let finalRenderedState = await delivery.values {
             SyntaxEditorRenderedEditorState(
                 isEditable: editorView.isEditable,
-                wrapsLines: editorView.textContainer.widthTracksTextView
+                wrapsLines: editorView.container.widthTracksTextView
             )
         }
         #expect(
@@ -1145,12 +1145,12 @@ extension SyntaxEditorUITests {
         #expect(performSyntaxEditorSelector("syntaxEditorToggleLineWrapping:", on: editorView))
         #expect(model.model.lineWrappingEnabled)
         editorView.synchronizeDocumentForTesting()
-        #expect(editorView.textContainer.widthTracksTextView)
+        #expect(editorView.container.widthTracksTextView)
 
         #expect(performSyntaxEditorSelector("syntaxEditorToggleLineWrapping:", on: editorView))
         #expect(!model.model.lineWrappingEnabled)
         editorView.synchronizeDocumentForTesting()
-        #expect(!editorView.textContainer.widthTracksTextView)
+        #expect(!editorView.container.widthTracksTextView)
     }
 
     @Test("SyntaxEditorView read-only handlers do not mutate text on iOS")

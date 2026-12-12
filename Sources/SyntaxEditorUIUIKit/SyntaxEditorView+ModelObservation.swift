@@ -167,7 +167,7 @@ extension SyntaxEditorView {
 
     func replaceEntireStorageText(_ nextText: String) {
         lineMetrics.reset(source: nextText)
-        TextEditingTransaction.perform(on: textContentStorage) { storage in
+        textSystem.performEditingTransaction { storage in
             storage.setAttributedString(NSAttributedString(string: nextText, attributes: baseAttributes()))
         }
         resetSyntaxHighlightRenderingState(textLength: nextText.utf16.count)

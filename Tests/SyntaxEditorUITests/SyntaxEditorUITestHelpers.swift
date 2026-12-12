@@ -989,18 +989,18 @@ func iOSEditorLineMidY(_ editorView: SyntaxEditorView, lineIndex: Int) -> CGFloa
 @MainActor
 func iOSEditorHasHorizontalOverflow(_ editorView: SyntaxEditorView) -> Bool {
     layoutIOSEditorView(editorView)
-    return !editorView.textContainer.widthTracksTextView
+    return !editorView.container.widthTracksTextView
         && editorView.contentSize.width > editorView.bounds.width + 1
-        && editorView.textContainer.size.width > editorView.bounds.width
+        && editorView.container.size.width > editorView.bounds.width
 }
 
 @MainActor
 func iOSEditorHorizontalOverflowDiagnostics(_ editorView: SyntaxEditorView) -> String {
     layoutIOSEditorView(editorView)
-    return "widthTracksTextView=\(editorView.textContainer.widthTracksTextView) "
+    return "widthTracksTextView=\(editorView.container.widthTracksTextView) "
         + "contentSize=\(editorView.contentSize) "
         + "bounds=\(editorView.bounds) "
-        + "textContainer.size=\(editorView.textContainer.size) "
+        + "textContainer.size=\(editorView.container.size) "
         + "lineBreakMode=\(String(describing: iOSEditorLineBreakMode(editorView)))"
 }
 
@@ -1014,7 +1014,7 @@ func iOSEditorRenderedContentFrame(_ editorView: SyntaxEditorView) -> CGRect? {
 
 @MainActor
 func iOSEditorTextUsageHeight(_ editorView: SyntaxEditorView) -> CGFloat {
-    (editorView.textLayoutManager?.usageBoundsForTextContainer.maxY ?? 0)
+    editorView.layoutManager.usageBoundsForTextContainer.maxY
         + editorView.textContainerInset.top
         + editorView.textContainerInset.bottom
 }
@@ -1025,7 +1025,7 @@ func iOSEditorVisibleTextContainerRect(_ editorView: SyntaxEditorView) -> CGRect
         x: max(0, editorView.contentOffset.x - editorView.textContainerInset.left),
         y: max(0, editorView.contentOffset.y - editorView.textContainerInset.top),
         width: min(
-            editorView.textContainer.size.width,
+            editorView.container.size.width,
             editorView.bounds.width + editorView.textContainerInset.left + editorView.textContainerInset.right
         ),
         height: editorView.bounds.height
@@ -1036,9 +1036,7 @@ func iOSEditorVisibleTextContainerRect(_ editorView: SyntaxEditorView) -> CGRect
 
 @MainActor
 func editorTextLayoutUsageBoundsCoverVisibleHorizontalViewport(_ editorView: SyntaxEditorView) -> Bool {
-    guard let textLayoutManager = editorView.textLayoutManager else {
-        return false
-    }
+    let textLayoutManager = editorView.layoutManager
 
     let visibleRect = iOSEditorVisibleTextContainerRect(editorView)
     textLayoutManager.ensureLayout(for: visibleRect)
@@ -1049,12 +1047,12 @@ func editorTextLayoutUsageBoundsCoverVisibleHorizontalViewport(_ editorView: Syn
 @MainActor
 func editorTextLayoutDiagnostics(_ editorView: SyntaxEditorView) -> String {
     let visibleRect = iOSEditorVisibleTextContainerRect(editorView)
-    let usageBounds = editorView.textLayoutManager?.usageBoundsForTextContainer ?? .null
-    return "textLayoutManager=\(String(describing: editorView.textLayoutManager)) "
+    let usageBounds = editorView.layoutManager.usageBoundsForTextContainer
+    return "textLayoutManager=\(String(describing: editorView.layoutManager)) "
         + "offset=\(editorView.contentOffset) "
         + "bounds=\(editorView.bounds) "
         + "contentSize=\(editorView.contentSize) "
-        + "textContainer.size=\(editorView.textContainer.size) "
+        + "textContainer.size=\(editorView.container.size) "
         + "visibleTextContainerRect=\(visibleRect) "
         + "usageBounds=\(usageBounds)"
 }
@@ -1066,10 +1064,8 @@ func iOSEditorHasBackgroundAttribute(_ editorView: SyntaxEditorView, at location
 
 @MainActor
 func iOSEditorForegroundColor(_ editorView: SyntaxEditorView, at location: Int) -> UIColor? {
-    guard let attributedText = editorView.attributedText,
-          location >= 0,
-          location < attributedText.length
-    else {
+    let attributedText = editorView.storage
+    guard location >= 0, location < attributedText.length else {
         return nil
     }
 
@@ -1086,10 +1082,8 @@ func iOSEditorForegroundColor(_ editorView: SyntaxEditorView, at location: Int) 
 
 @MainActor
 func iOSEditorPermanentForegroundColor(_ editorView: SyntaxEditorView, at location: Int) -> UIColor? {
-    guard let attributedText = editorView.attributedText,
-          location >= 0,
-          location < attributedText.length
-    else {
+    let attributedText = editorView.storage
+    guard location >= 0, location < attributedText.length else {
         return nil
     }
 
@@ -1098,10 +1092,8 @@ func iOSEditorPermanentForegroundColor(_ editorView: SyntaxEditorView, at locati
 
 @MainActor
 func iOSEditorFont(_ editorView: SyntaxEditorView, at location: Int) -> UIFont? {
-    guard let attributedText = editorView.attributedText,
-          location >= 0,
-          location < attributedText.length
-    else {
+    let attributedText = editorView.storage
+    guard location >= 0, location < attributedText.length else {
         return nil
     }
 
@@ -1114,10 +1106,8 @@ func iOSEditorFont(_ editorView: SyntaxEditorView, at location: Int) -> UIFont? 
 
 @MainActor
 func iOSEditorPermanentFont(_ editorView: SyntaxEditorView, at location: Int) -> UIFont? {
-    guard let attributedText = editorView.attributedText,
-          location >= 0,
-          location < attributedText.length
-    else {
+    let attributedText = editorView.storage
+    guard location >= 0, location < attributedText.length else {
         return nil
     }
 
@@ -1136,8 +1126,8 @@ func iOSEditorLineFragmentForegroundColor(_ editorView: SyntaxEditorView, at loc
         return color
     }
 
-    guard let textLayoutManager = editorView.textLayoutManager,
-          let textLocation = editorView.textLocation(forUTF16Offset: location)
+    let textLayoutManager = editorView.layoutManager
+    guard let textLocation = editorView.textSystem.textLocation(forUTF16Offset: location)
     else {
         return nil
     }
@@ -1163,10 +1153,8 @@ func iOSEditorLineFragmentForegroundColor(_ editorView: SyntaxEditorView, at loc
 
 @MainActor
 func iOSEditorLineBreakMode(_ editorView: SyntaxEditorView, at location: Int = 0) -> NSLineBreakMode? {
-    guard let attributedText = editorView.attributedText,
-          location >= 0,
-          location < attributedText.length
-    else {
+    let attributedText = editorView.storage
+    guard location >= 0, location < attributedText.length else {
         return nil
     }
 
@@ -1176,10 +1164,8 @@ func iOSEditorLineBreakMode(_ editorView: SyntaxEditorView, at location: Int = 0
 
 @MainActor
 func iOSEditorParagraphSpacing(_ editorView: SyntaxEditorView, at location: Int = 0) -> CGFloat? {
-    guard let attributedText = editorView.attributedText,
-          location >= 0,
-          location < attributedText.length
-    else {
+    let attributedText = editorView.storage
+    guard location >= 0, location < attributedText.length else {
         return nil
     }
 
@@ -1189,10 +1175,8 @@ func iOSEditorParagraphSpacing(_ editorView: SyntaxEditorView, at location: Int 
 
 @MainActor
 func iOSEditorUnderlineStyle(_ editorView: SyntaxEditorView, at location: Int) -> Int? {
-    guard let attributedText = editorView.attributedText,
-          location >= 0,
-          location < attributedText.length
-    else {
+    let attributedText = editorView.storage
+    guard location >= 0, location < attributedText.length else {
         return nil
     }
 
@@ -1205,10 +1189,8 @@ func iOSEditorUnderlineStyle(_ editorView: SyntaxEditorView, at location: Int) -
 
 @MainActor
 func iOSEditorUnderlineColor(_ editorView: SyntaxEditorView, at location: Int) -> UIColor? {
-    guard let attributedText = editorView.attributedText,
-          location >= 0,
-          location < attributedText.length
-    else {
+    let attributedText = editorView.storage
+    guard location >= 0, location < attributedText.length else {
         return nil
     }
 

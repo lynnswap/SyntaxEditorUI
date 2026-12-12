@@ -31,7 +31,7 @@ extension SyntaxEditorTextInputView {
     func updateFindHighlightsForVisibleFragments(intersecting ranges: [NSRange]) {
         layoutVisibleViewport()
         for case let fragmentView as SyntaxEditorTextInputView.TextLayoutFragmentView in textContentView.subviews {
-            let fragmentRange = textRange(for: fragmentView.layoutFragment)
+            let fragmentRange = textSystem.utf16Range(for: fragmentView.layoutFragment)
             guard !TextLayoutGeometry.ranges(ranges, intersecting: fragmentRange).isEmpty else {
                 continue
             }
@@ -68,7 +68,7 @@ extension SyntaxEditorTextInputView {
             return
         }
 
-        let fragmentRange = textRange(for: fragmentView.layoutFragment)
+        let fragmentRange = textSystem.utf16Range(for: fragmentView.layoutFragment)
         let sourceRanges = findHighlightRangeIndex
             .sourceRanges(intersecting: fragmentRange)
             .filter { !isCurrentFindMatch($0) }
@@ -78,10 +78,8 @@ extension SyntaxEditorTextInputView {
             return
         }
 
-        let rects = TextLayoutGeometry.standardRects(
-            layoutManager: textLayoutManager,
-            rangeConverter: textSystem.rangeConverter,
-            ranges: ranges,
+        let rects = textSystem.textSegmentRects(
+            for: ranges,
             offsetBy: fragmentView.frame.origin
         )
         fragmentView.setFindHighlights(rects: rects)

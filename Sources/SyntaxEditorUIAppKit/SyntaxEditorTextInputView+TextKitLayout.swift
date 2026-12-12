@@ -50,26 +50,6 @@ extension SyntaxEditorTextInputView {
         )
     }
 
-    func textLocation(forUTF16Offset offset: Int) -> NSTextLocation? {
-        textSystem.textLocation(forUTF16Offset: offset)
-    }
-
-    func utf16Offset(for textLocation: NSTextLocation) -> Int {
-        textSystem.utf16Offset(for: textLocation)
-    }
-
-    func textRange(forUTF16Range range: NSRange) -> NSTextRange? {
-        textSystem.textRange(forUTF16Range: range)
-    }
-
-    func utf16Range(for textRange: NSTextRange) -> NSRange {
-        textSystem.utf16Range(for: textRange)
-    }
-
-    func textRange(for layoutFragment: NSTextLayoutFragment) -> NSRange {
-        textSystem.utf16Range(for: layoutFragment)
-    }
-
     func invalidateTextLayout() {
         if isLayingOutViewport { needsViewportLayout = true }
         updateDocumentFrameForCurrentText()
@@ -173,7 +153,7 @@ extension SyntaxEditorTextInputView {
                     ($0 as? TextLayoutFragmentView)?.layoutFragment
                 }
                 for offset in inlineComparisonLayout.focusedAnchorOffsets {
-                    guard let range = textRange(forUTF16Range: NSRange(location: offset, length: 1)) else { continue }
+                    guard let range = textSystem.textRange(forUTF16Range: NSRange(location: offset, length: 1)) else { continue }
                     textLayoutManager.ensureLayout(for: range)
                     if let fragment = textLayoutManager.textLayoutFragment(for: range.location),
                        !fragments.contains(where: { $0 === fragment }) {
@@ -196,7 +176,7 @@ extension SyntaxEditorTextInputView {
     }
 
     func configureComparisonMargins(for fragment: TextLayoutFragment) {
-        let margins = inlineComparisonLayout?.margins(for: textRange(for: fragment)) ?? (top: 0, bottom: 0)
+        let margins = inlineComparisonLayout?.margins(for: textSystem.utf16Range(for: fragment)) ?? (top: 0, bottom: 0)
         fragment.comparisonTopMargin = margins.top
         fragment.comparisonBottomMargin = margins.bottom
         if margins.top > 0 || margins.bottom > 0 { comparisonMarginFragments.add(fragment) }
@@ -210,7 +190,7 @@ extension SyntaxEditorTextInputView {
         }
         comparisonMarginFragments.removeAllObjects()
         for offset in inlineComparisonLayout?.marginAnchorOffsets ?? [] {
-            guard let location = textLocation(forUTF16Offset: offset),
+            guard let location = textSystem.textLocation(forUTF16Offset: offset),
                   let fragment = textLayoutManager.textLayoutFragment(for: location) as? TextLayoutFragment else { continue }
             configureComparisonMargins(for: fragment)
             fragment.invalidateLayout()
@@ -234,7 +214,7 @@ extension SyntaxEditorTextInputView {
         layoutVisibleViewportIfNeeded()
         var didInvalidateFragment = false
         for case let fragmentView as SyntaxEditorTextInputView.TextLayoutFragmentView in textContentView.subviews {
-            let fragmentRange = textRange(for: fragmentView.layoutFragment)
+            let fragmentRange = textSystem.utf16Range(for: fragmentView.layoutFragment)
             guard !TextLayoutGeometry.ranges(ranges, intersecting: fragmentRange).isEmpty else {
                 continue
             }
@@ -255,7 +235,7 @@ extension SyntaxEditorTextInputView {
         for range in ranges {
             let clamped = SyntaxEditorRangeUtilities.clampedRange(range, utf16Length: storage.length)
             guard clamped.length > 0,
-                  let textRange = textRange(forUTF16Range: clamped)
+                  let textRange = textSystem.textRange(forUTF16Range: clamped)
             else {
                 continue
             }
@@ -267,7 +247,7 @@ extension SyntaxEditorTextInputView {
 
         layoutVisibleViewportIfNeeded()
         for case let fragmentView as SyntaxEditorTextInputView.TextLayoutFragmentView in textContentView.subviews {
-            let fragmentRange = textRange(for: fragmentView.layoutFragment)
+            let fragmentRange = textSystem.utf16Range(for: fragmentView.layoutFragment)
             guard !TextLayoutGeometry.ranges(invalidatedRanges, intersecting: fragmentRange).isEmpty else {
                 continue
             }
@@ -307,7 +287,7 @@ extension SyntaxEditorTextInputView {
         guard let viewportRange = textLayoutManager.textViewportLayoutController.viewportRange else {
             return nil
         }
-        let range = utf16Range(for: viewportRange)
+        let range = textSystem.utf16Range(for: viewportRange)
         let clamped = SyntaxEditorRangeUtilities.clampedRange(range, utf16Length: storage.length)
         return clamped.length > 0 ? clamped : nil
     }
@@ -316,7 +296,7 @@ extension SyntaxEditorTextInputView {
         var visibleRange: NSRange?
         for case let fragmentView as SyntaxEditorTextInputView.TextLayoutFragmentView in textContentView.subviews {
             guard fragmentView.frame.intersects(currentViewportBounds) else { continue }
-            let fragmentRange = textRange(for: fragmentView.layoutFragment)
+            let fragmentRange = textSystem.utf16Range(for: fragmentView.layoutFragment)
             if let current = visibleRange {
                 let lowerBound = min(current.location, fragmentRange.location)
                 let upperBound = max(current.upperBound, fragmentRange.upperBound)
@@ -412,7 +392,7 @@ extension SyntaxEditorTextInputView {
         using textLayoutManager: NSTextLayoutManager,
         targetBounds: CGRect? = nil
     ) {
-        let fragmentRange = textRange(for: textLayoutFragment)
+        let fragmentRange = textSystem.utf16Range(for: textLayoutFragment)
         guard fragmentRange.length > 0 else { return }
 
         let targetRanges = syntaxRenderingAttributeTargetRanges(
@@ -426,7 +406,7 @@ extension SyntaxEditorTextInputView {
         for targetRange in targetRanges {
             let displayRanges = syntaxRenderingAttributeDisplayRanges(for: targetRange)
             for displayRange in displayRanges {
-                guard let targetTextRange = textRange(forUTF16Range: displayRange) else { continue }
+                guard let targetTextRange = textSystem.textRange(forUTF16Range: displayRange) else { continue }
                 syntaxRenderingAttributeUTF16LengthForTesting += displayRange.length
 
                 if let baseForeground {
@@ -439,7 +419,7 @@ extension SyntaxEditorTextInputView {
 
                 let resolvedRuns = textSystem.styleStore.resolveVisibleRuns(in: displayRange)
                 for colorRun in resolvedRuns.colorRuns {
-                    guard let textRange = textRange(forUTF16Range: colorRun.range) else { continue }
+                    guard let textRange = textSystem.textRange(forUTF16Range: colorRun.range) else { continue }
                     syntaxRenderingAttributeColorRunCountForTesting += 1
                     textLayoutManager.addRenderingAttribute(
                         .foregroundColor,
@@ -449,7 +429,7 @@ extension SyntaxEditorTextInputView {
                 }
 
                 for fontRun in resolvedRuns.fontRuns {
-                    guard let textRange = textRange(forUTF16Range: fontRun.range) else { continue }
+                    guard let textRange = textSystem.textRange(forUTF16Range: fontRun.range) else { continue }
                     textLayoutManager.addRenderingAttribute(
                         .font,
                         value: fontRun.font,
@@ -496,7 +476,7 @@ extension SyntaxEditorTextInputView {
         }
 
         let viewportBounds = targetBounds ?? syntaxRenderingViewportBounds
-        let fragmentStart = utf16Offset(for: textLayoutFragment.rangeInElement.location)
+        let fragmentStart = textSystem.utf16Offset(for: textLayoutFragment.rangeInElement.location)
         let fragmentOrigin = textLayoutFragment.layoutFragmentFrame.origin
         var ranges: [NSRange] = []
         ranges.reserveCapacity(min(lineFragments.count, 64))

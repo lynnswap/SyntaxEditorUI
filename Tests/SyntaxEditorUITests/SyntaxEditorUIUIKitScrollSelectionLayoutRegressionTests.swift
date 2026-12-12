@@ -191,7 +191,6 @@ extension SyntaxEditorUITests {
         layoutIOSEditorView(editorView, width: 393, height: 658)
 
         #expect(editorView.contentSize.width > editorView.bounds.width + 1)
-        #expect(editorView.textLayoutManager != nil)
 
         editorView.setContentOffset(CGPoint(x: iOSEditorStableHorizontalOffset(editorView), y: 0), animated: false)
         layoutIOSEditorView(editorView, width: 393, height: 658)
@@ -221,17 +220,16 @@ extension SyntaxEditorUITests {
         let editorView = SyntaxEditorView(testContext: model)
         layoutIOSEditorView(editorView, width: 504, height: 1104)
 
-        #expect(editorView.textContainer.widthTracksTextView)
+        #expect(editorView.container.widthTracksTextView)
         #expect(editorView.contentSize.width <= editorView.bounds.width + 1)
         #expect(iOSEditorLineBreakMode(editorView) == .byCharWrapping)
 
         model.model.lineWrappingEnabled = false
 
         editorView.synchronizeDocumentForTesting()
-        #expect(!editorView.textContainer.widthTracksTextView)
+        #expect(!editorView.container.widthTracksTextView)
         layoutIOSEditorView(editorView, width: 504, height: 1104)
         #expect(editorView.contentSize.width > editorView.bounds.width + 1)
-        #expect(editorView.textLayoutManager != nil)
         #expect(iOSEditorLineBreakMode(editorView) == .byClipping)
 
         let maxOffsetX = max(0, editorView.contentSize.width - editorView.bounds.width)
@@ -274,7 +272,6 @@ extension SyntaxEditorUITests {
 
         #expect(editorView.contentOffset.x > 0)
         #expect(iOSEditorTextUsageHeight(editorView) <= 120)
-        #expect(editorView.textLayoutManager != nil)
         #expect(
             editorTextLayoutUsageBoundsCoverVisibleHorizontalViewport(editorView),
             Comment(rawValue: editorTextLayoutDiagnostics(editorView))
@@ -307,7 +304,6 @@ extension SyntaxEditorUITests {
         layoutIOSEditorView(editorView, width: 393, height: 658)
 
         #expect(abs(editorView.contentOffset.x - stableOffsetX) <= 1)
-        #expect(editorView.textLayoutManager != nil)
         #expect(
             editorTextLayoutUsageBoundsCoverVisibleHorizontalViewport(editorView),
             Comment(rawValue: editorTextLayoutDiagnostics(editorView))
@@ -975,12 +971,12 @@ extension SyntaxEditorUITests {
         layoutIOSEditorView(editorView, width: 393, height: 658)
 
         editorView.selectedRange = NSRange(location: 1, length: 0)
-        #expect(editorView.textLayoutManager?.textSelections.first?.affinity == .downstream)
+        #expect(editorView.layoutManager.textSelections.first?.affinity == .downstream)
 
         let firstLineEnd = (source as NSString).range(of: "\n").location
         editorView.selectedRange = NSRange(location: firstLineEnd, length: 0)
 
-        #expect(editorView.textLayoutManager?.textSelections.first?.affinity == .upstream)
+        #expect(editorView.layoutManager.textSelections.first?.affinity == .upstream)
     }
 
     @Test("SyntaxEditorView keeps iOS caret on the edited line after inserting before a line break")
@@ -1867,11 +1863,7 @@ extension SyntaxEditorUITests {
         editorView.textContainerInset = UIEdgeInsets(top: 13, left: 17, bottom: 19, right: 23)
         layoutIOSEditorView(editorView)
 
-        guard let textLayoutManager = editorView.textLayoutManager else {
-            Issue.record("SyntaxEditorView has no TextKit layout manager")
-            return
-        }
-
+        let textLayoutManager = editorView.layoutManager
         let viewportBounds = editorView.viewportBounds(
             for: textLayoutManager.textViewportLayoutController
         )
@@ -1926,7 +1918,7 @@ extension SyntaxEditorUITests {
                 #expect(approximatelyEqualIOS(editorView.contentSize.height, visibleSize.height))
                 #expect(approximatelyEqualIOS(maximumContentOffset.x, -editorView.adjustedContentInset.left))
                 #expect(approximatelyEqualIOS(maximumContentOffset.y, -editorView.adjustedContentInset.top))
-                #expect(approximatelyEqualIOS(editorView.textContainer.size.width, expectedContainerWidth))
+                #expect(approximatelyEqualIOS(editorView.container.size.width, expectedContainerWidth))
                 #expect(approximatelyEqualIOS(editorView.renderedTextContentFrameForTesting.width, expectedTextContentSize.width))
                 #expect(approximatelyEqualIOS(editorView.renderedTextContentFrameForTesting.height, expectedTextContentSize.height))
             }
@@ -1952,10 +1944,10 @@ extension SyntaxEditorUITests {
             visibleSize.width - editorView.textContainerInset.left - editorView.textContainerInset.right
         )
 
-        #expect(editorView.textContainer.widthTracksTextView)
+        #expect(editorView.container.widthTracksTextView)
         #expect(approximatelyEqualIOS(editorView.contentSize.width, visibleSize.width))
         #expect(editorView.contentSize.height > visibleSize.height + 1)
-        #expect(approximatelyEqualIOS(editorView.textContainer.size.width, expectedContainerWidth))
+        #expect(approximatelyEqualIOS(editorView.container.size.width, expectedContainerWidth))
         #expect(approximatelyEqualIOS(maximumContentOffset.x, -editorView.adjustedContentInset.left))
         #expect(maximumContentOffset.y > -editorView.adjustedContentInset.top)
     }
@@ -1976,7 +1968,7 @@ extension SyntaxEditorUITests {
         let maximumContentOffset = iOSMaximumContentOffset(editorView)
         let expectedTextContentSize = iOSExpectedTextContentSize(editorView)
 
-        #expect(!editorView.textContainer.widthTracksTextView)
+        #expect(!editorView.container.widthTracksTextView)
         #expect(editorView.contentSize.width > visibleSize.width + 1)
         #expect(approximatelyEqualIOS(editorView.contentSize.height, visibleSize.height))
         #expect(maximumContentOffset.x > -editorView.adjustedContentInset.left)
@@ -1996,7 +1988,7 @@ extension SyntaxEditorUITests {
         let editorView = SyntaxEditorView(testContext: model)
         layoutIOSEditorView(editorView, width: 360, height: 240)
 
-        let initialContainerWidth = editorView.textContainer.size.width
+        let initialContainerWidth = editorView.container.size.width
 
         editorView.contentInset = UIEdgeInsets(top: 20, left: 36, bottom: 44, right: 52)
         layoutIOSEditorView(editorView, width: 360, height: 240)
@@ -2007,10 +1999,10 @@ extension SyntaxEditorUITests {
             visibleSize.width - editorView.textContainerInset.left - editorView.textContainerInset.right
         )
 
-        #expect(editorView.textContainer.widthTracksTextView)
-        #expect(editorView.textContainer.size.width < initialContainerWidth)
+        #expect(editorView.container.widthTracksTextView)
+        #expect(editorView.container.size.width < initialContainerWidth)
         #expect(approximatelyEqualIOS(editorView.contentSize.width, visibleSize.width))
-        #expect(approximatelyEqualIOS(editorView.textContainer.size.width, expectedContainerWidth))
+        #expect(approximatelyEqualIOS(editorView.container.size.width, expectedContainerWidth))
         #expect(editorView.contentSize.height >= visibleSize.height)
     }
 
@@ -2321,7 +2313,7 @@ extension SyntaxEditorUITests {
         model.model.lineWrappingEnabled = false
 
         editorView.synchronizeDocumentForTesting()
-        #expect(!editorView.textContainer.widthTracksTextView)
+        #expect(!editorView.container.widthTracksTextView)
         layoutIOSEditorView(editorView, width: 240, height: 140)
         let unwrappedHeight = editorView.contentSize.height
         #expect(unwrappedHeight < wrappedHeight - 400)
@@ -2337,7 +2329,7 @@ extension SyntaxEditorUITests {
         model.model.lineWrappingEnabled = true
 
         editorView.synchronizeDocumentForTesting()
-        #expect(editorView.textContainer.widthTracksTextView)
+        #expect(editorView.container.widthTracksTextView)
         layoutIOSEditorView(editorView, width: 240, height: 140)
         #expect(editorView.contentSize.width <= editorView.bounds.width + 1)
         #expect(editorView.contentSize.height > unwrappedHeight + 400)

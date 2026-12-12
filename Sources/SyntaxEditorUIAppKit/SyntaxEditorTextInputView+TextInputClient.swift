@@ -34,7 +34,7 @@ extension SyntaxEditorTextInputView {
         set {
             textFinder.noteClientStringWillChange()
             lineMetrics.reset(source: newValue)
-            textContentStorage.performEditingTransaction {
+            textSystem.performEditingTransaction { storage in
                 storage.setAttributedString(NSAttributedString(string: newValue, attributes: typingAttributes))
             }
             setSelectedRange(NSRange(location: min(selectedRangeStorage.location, storage.length), length: 0))
@@ -149,7 +149,7 @@ extension SyntaxEditorTextInputView {
         let length = min(targetRange.length, attributedString.length)
         guard length > 0 else { return }
 
-        textContentStorage.performEditingTransaction {
+        textSystem.performEditingTransaction { storage in
             for offset in 0..<length {
                 let sourceAttributes = unsafe attributedString.attributes(at: offset, effectiveRange: nil)
                 let destinationRange = NSRange(location: targetRange.location + offset, length: 1)
@@ -196,7 +196,7 @@ extension SyntaxEditorTextInputView {
 
     func drawCharacters(in range: NSRange, forContentView view: NSView) {
         guard view === textContentView,
-              let targetTextRange = textRange(forUTF16Range: range)
+              let targetTextRange = textSystem.textRange(forUTF16Range: range)
         else {
             return
         }
@@ -204,7 +204,7 @@ extension SyntaxEditorTextInputView {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let drawsFindIndicator = view.isDrawingFindIndicator
         textLayoutManager.enumerateTextLayoutFragments(from: targetTextRange.location, options: []) { [self] fragment in
-            guard !TextLayoutGeometry.ranges([range], intersecting: textRange(for: fragment)).isEmpty else {
+            guard !TextLayoutGeometry.ranges([range], intersecting: textSystem.utf16Range(for: fragment)).isEmpty else {
                 return true
             }
             if drawsFindIndicator {
@@ -287,7 +287,7 @@ extension SyntaxEditorTextInputView {
         if commitsMarkedText, hasMarkedText() { unmarkText() }
         let previousSource = storage.string
         textFinder.noteClientStringWillChange()
-        textContentStorage.performEditingTransaction {
+        textSystem.performEditingTransaction { storage in
             storage.replaceCharacters(in: range, with: attributedReplacement)
         }
         lineMetrics.apply(

@@ -136,7 +136,7 @@ final class SyntaxEditorComparisonViewport {
     }
 
     private func geometry(_ editor: SyntaxEditorView) -> Geometry {
-        Geometry(font: editor.font, width: editor.textContainer.size.width,
+        Geometry(font: editor.font, width: editor.container.size.width,
                  wraps: editor.lastAppliedLineWrappingEnabled,
                  documentSize: editor.contentSize, viewportSize: editor.adjustedVisibleContentSize)
     }
@@ -318,7 +318,7 @@ final class SyntaxEditorComparisonViewport {
         let visible = editor.adjustedVisibleContentRect
         if let displayed = displayedFrame(), displayed.minY < visible.maxY, displayed.maxY > visible.minY { return false }
         let offset = min(range.location, max(0, editor.storage.length - 1))
-        if let location = editor.textLocation(forUTF16Offset: offset) {
+        if let location = editor.textSystem.textLocation(forUTF16Offset: offset) {
             let estimate = editor.layoutManager.textViewportLayoutController.relocateViewport(to: location)
             scroll(editor, to: estimate + editor.textContentView.frame.minY)
             editor.layoutTextIfNeeded()
@@ -335,9 +335,8 @@ final class SyntaxEditorComparisonViewport {
         let range = SyntaxEditorRangeUtilities.clampedRange(range, utf16Length: editor.storage.length)
         if range.length == 0 { return editor.caretRect(forUTF16Location: range.location) }
         let origin = CGPoint(x: -editor.textContentView.frame.minX, y: -editor.textContentView.frame.minY)
-        let rects = TextLayoutGeometry.standardRects(
-            layoutManager: editor.layoutManager, rangeConverter: editor.textSystem.rangeConverter,
-            ranges: [NSRange(location: range.location, length: 1), NSRange(location: range.upperBound - 1, length: 1)],
+        let rects = editor.textSystem.textSegmentRects(
+            for: [NSRange(location: range.location, length: 1), NSRange(location: range.upperBound - 1, length: 1)],
             offsetBy: origin
         )
         guard let first = rects.first, let last = rects.last else { return nil }

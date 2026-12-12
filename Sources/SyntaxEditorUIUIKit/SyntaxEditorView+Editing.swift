@@ -197,7 +197,7 @@ extension SyntaxEditorView {
         previousText: String,
         preservesMarkedTextUndoAnchor: Bool = false
     ) {
-        textContentStorage.performEditingTransaction {
+        textSystem.performEditingTransaction { storage in
             for edit in edits.sorted(by: { $0.range.location > $1.range.location }) {
                 if edit.replacement.isEmpty {
                     storage.replaceCharacters(in: edit.range, with: "")
@@ -267,7 +267,7 @@ extension SyntaxEditorView {
     }
 
     func syncTextLayoutSelection() {
-        if let textRange = textRange(forUTF16Range: currentSelectedRange) {
+        if let textRange = textSystem.textRange(forUTF16Range: currentSelectedRange) {
             let affinity: NSTextSelection.Affinity = currentSelectedRange.length == 0
                 && isHardLineBreakCaretLocation(currentSelectedRange.location)
                 ? .upstream

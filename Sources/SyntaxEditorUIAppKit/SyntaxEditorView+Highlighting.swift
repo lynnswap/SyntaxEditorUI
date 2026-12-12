@@ -98,7 +98,7 @@
     func replaceEntireStorageText(_ nextText: String) {
       resetSyntaxHighlightRenderingState(textLength: nextText.utf16.count)
       textView.lineMetrics.reset(source: nextText)
-      TextEditingTransaction.perform(on: textSystem.textContentStorage) { textStorage in
+      textSystem.performEditingTransaction { textStorage in
         textStorage.setAttributedString(
           NSAttributedString(string: nextText, attributes: baseAttributes()))
       }
@@ -111,7 +111,7 @@
 
       let base = baseAttributes()
       let previousSource = textStorage.string
-      TextEditingTransaction.perform(on: textSystem.textContentStorage) { textStorage in
+      textSystem.performEditingTransaction { textStorage in
         for edit in edits.sorted(by: { $0.range.location > $1.range.location }) {
           let replacement = NSAttributedString(string: edit.replacement, attributes: base)
           textStorage.replaceCharacters(in: edit.range, with: replacement)
@@ -143,7 +143,7 @@
         return
       }
 
-      TextEditingTransaction.perform(on: textSystem.textContentStorage) { textStorage in
+      textSystem.performEditingTransaction { textStorage in
         textStorage.addAttribute(.font, value: baseFont, range: textRange)
       }
 

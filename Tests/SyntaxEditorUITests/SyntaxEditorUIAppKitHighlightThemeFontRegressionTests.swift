@@ -1445,7 +1445,7 @@ extension SyntaxEditorUITests {
 
         await resetGate.waitUntilSuspended()
         let initialFragmentView = try #require(macEditorVisibleFragmentViews(editorView).first)
-        let initialFragmentRange = editorView.textView.textRange(for: initialFragmentView.layoutFragment)
+        let initialFragmentRange = editorView.textView.textSystem.utf16Range(for: initialFragmentView.layoutFragment)
         #expect(initialFragmentRange.length > source.utf16.count / 2)
 
         editorView.textView.resetSyntaxRenderingAttributeCountersForTesting()
@@ -1467,7 +1467,7 @@ extension SyntaxEditorUITests {
             macEditorVisibleFragmentViews(editorView)
                 .first { $0.frame.intersects(editorView.textView.visibleRect) }
         )
-        let scrolledFragmentRange = editorView.textView.textRange(for: scrolledFragmentView.layoutFragment)
+        let scrolledFragmentRange = editorView.textView.textSystem.utf16Range(for: scrolledFragmentView.layoutFragment)
         let scrolledTargetRanges = editorView.textView.syntaxRenderingAttributeTargetRangesForTesting(
             in: scrolledFragmentView.layoutFragment
         )

@@ -315,13 +315,13 @@ extension SyntaxEditorUITests {
             markedForeground
         ))
 
-        let installedTextRange = try #require(editorView.textView.textRange(forUTF16Range: installedRange))
+        let installedTextRange = try #require(editorView.textView.textSystem.textRange(forUTF16Range: installedRange))
         var renderingForeground: NSColor?
         editorView.textView.textLayoutManager.enumerateRenderingAttributes(
             from: installedTextRange.location,
             reverse: false
         ) { _, attributes, range in
-            let utf16Range = editorView.textView.utf16Range(for: range)
+            let utf16Range = editorView.textView.textSystem.utf16Range(for: range)
             guard NSIntersectionRange(utf16Range, installedRange).length > 0 else {
                 return true
             }

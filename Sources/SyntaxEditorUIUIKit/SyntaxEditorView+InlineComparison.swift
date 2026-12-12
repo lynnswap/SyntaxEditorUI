@@ -20,7 +20,7 @@ extension SyntaxEditorView: @preconcurrency NSTextLayoutManagerDelegate {
     }
 
     func configureComparisonMargins(for fragment: SyntaxEditorComparisonTextLayoutFragment) {
-        let margins = inlineComparisonLayout?.margins(for: textRange(for: fragment)) ?? (top: 0, bottom: 0)
+        let margins = inlineComparisonLayout?.margins(for: textSystem.utf16Range(for: fragment)) ?? (top: 0, bottom: 0)
         fragment.comparisonTopMargin = margins.top
         fragment.comparisonBottomMargin = margins.bottom
         if margins.top > 0 || margins.bottom > 0 { comparisonMarginFragments.add(fragment) }
@@ -39,7 +39,7 @@ extension SyntaxEditorView: @preconcurrency NSTextLayoutManagerDelegate {
         }
         comparisonMarginFragments.removeAllObjects()
         for offset in inlineComparisonLayout?.marginAnchorOffsets ?? [] {
-            guard let location = textLocation(forUTF16Offset: offset),
+            guard let location = textSystem.textLocation(forUTF16Offset: offset),
                   let fragment = layoutManager.textLayoutFragment(for: location) as? SyntaxEditorComparisonTextLayoutFragment else { continue }
             configureComparisonMargins(for: fragment)
             fragment.invalidateLayout()
@@ -53,7 +53,7 @@ extension SyntaxEditorView: @preconcurrency NSTextLayoutManagerDelegate {
             ($0 as? TextLayoutFragmentView)?.layoutFragment
         }
         for offset in inlineComparisonLayout.focusedAnchorOffsets {
-            guard let range = textRange(forUTF16Range: NSRange(location: offset, length: 1)) else { continue }
+            guard let range = textSystem.textRange(forUTF16Range: NSRange(location: offset, length: 1)) else { continue }
             layoutManager.ensureLayout(for: range)
             if let fragment = layoutManager.textLayoutFragment(for: range.location),
                !fragments.contains(where: { $0 === fragment }) { fragments.append(fragment) }
