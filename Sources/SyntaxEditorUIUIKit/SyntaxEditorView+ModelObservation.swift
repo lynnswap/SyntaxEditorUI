@@ -89,54 +89,48 @@ extension SyntaxEditorView {
 
         let previousText = text
         let nextText = model.text
-        let textNeedsUpdate = forceTextUpdate || !previousText.utf16.elementsEqual(nextText.utf16)
-
-        if textNeedsUpdate {
-            commandEngine.invalidateTransientState()
-            let change = model.latestTextChange
-            // Undo ranges and composition belong to the text this view edited.
-            guardedUndoManager = guardedUndoManager.discardingEdits(
-                for: self, replacingDocument: change?.kind == .wholeDocumentReplacement
-            )
-            let previousSelection = selectedRange
-            // The highlighter may only patch its previous result when the
-            // storage went through the same single edit.
-            var highlightMutation: SyntaxEditorTextChange.Replacement?
-            if let change,
-               change.textRevision == revision,
-               change.kind == .incremental,
-               !forceTextUpdate,
-               lastAppliedDocumentRevision == revision - 1 {
-                performRawEdits(change.replacements, previousText: previousText)
-                highlightMutation = change.incrementalReplacement
-            } else {
-                replaceEntireStorageText(nextText)
-            }
-            let nextSelection: NSRange
-            if change?.kind == .wholeDocumentReplacement,
-               change?.selectedRange == NSRange(location: 0, length: 0) {
-                nextSelection = previousSelection
-            } else {
-                nextSelection = change?.selectedRange ?? previousSelection
-            }
-            let appliedSelection = clampedTextRange(nextSelection, in: nextText)
-            setSelectedRange(
-                appliedSelection,
-                preservesCommandState: true,
-                schedulesSelectionScroll: appliedSelection != previousSelection
-            )
-            updateTypingAttributes()
-            updateTextContainerForCurrentWrappingMode()
-            invalidateTextLayout()
-            scheduleHighlight(
-                source: nextText,
-                language: model.language,
-                revision: revision,
-                mutation: highlightMutation
-            )
+        commandEngine.invalidateTransientState()
+        let change = model.latestTextChange
+        // Undo ranges and composition belong to the text this view edited.
+        guardedUndoManager = guardedUndoManager.discardingEdits(
+            for: self, replacingDocument: change?.kind == .wholeDocumentReplacement
+        )
+        let previousSelection = selectedRange
+        // The highlighter may only patch its previous result when the
+        // storage went through the same single edit.
+        var highlightMutation: SyntaxEditorTextChange.Replacement?
+        if let change,
+           change.textRevision == revision,
+           change.kind == .incremental,
+           !forceTextUpdate,
+           lastAppliedDocumentRevision == revision - 1 {
+            performRawEdits(change.replacements, previousText: previousText)
+            highlightMutation = change.incrementalReplacement
         } else {
-            updateTypingAttributes()
+            replaceEntireStorageText(nextText)
         }
+        let nextSelection: NSRange
+        if change?.kind == .wholeDocumentReplacement,
+           change?.selectedRange == NSRange(location: 0, length: 0) {
+            nextSelection = previousSelection
+        } else {
+            nextSelection = change?.selectedRange ?? previousSelection
+        }
+        let appliedSelection = clampedTextRange(nextSelection, in: nextText)
+        setSelectedRange(
+            appliedSelection,
+            preservesCommandState: true,
+            schedulesSelectionScroll: appliedSelection != previousSelection
+        )
+        updateTypingAttributes()
+        updateTextContainerForCurrentWrappingMode()
+        invalidateTextLayout()
+        scheduleHighlight(
+            source: nextText,
+            language: model.language,
+            revision: revision,
+            mutation: highlightMutation
+        )
 
         lastAppliedDocumentRevision = revision
         refreshKeyboardAccessoryState()

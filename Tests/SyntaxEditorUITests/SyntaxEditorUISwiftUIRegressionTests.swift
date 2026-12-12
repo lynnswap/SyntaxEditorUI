@@ -67,7 +67,7 @@ extension SyntaxEditorUITests {
     func syntaxEditorViewClearsUndoStateForObservedWholeDocumentReplacements() throws {
         let source = "abc"
         let editedSource = "\(source)!"
-        let replacementText = "x"
+        let replacementText = editedSource
         let model = SyntaxEditorTestContext(text: source, language: SyntaxLanguage.swift)
 
 #if canImport(UIKit)
@@ -80,6 +80,7 @@ extension SyntaxEditorUITests {
         #expect(model.model.text == editedSource)
         #expect(undoManager.canUndo)
 
+        model.model.replaceText("x")
         model.model.replaceText(replacementText)
         editorView.synchronizeDocumentForTesting()
 
@@ -96,6 +97,7 @@ extension SyntaxEditorUITests {
         #expect(model.model.text == editedSource)
         #expect(undoManager.canUndo)
 
+        model.model.replaceText("x")
         model.model.replaceText(replacementText)
         editorView.synchronizeDocumentForTesting()
 

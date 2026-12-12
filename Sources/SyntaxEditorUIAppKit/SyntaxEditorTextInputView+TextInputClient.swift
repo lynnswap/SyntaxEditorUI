@@ -69,26 +69,12 @@ extension SyntaxEditorTextInputView {
         prepareForEditing?()
         guard isEditable else { return }
         let replacement = (string as? NSAttributedString)?.string ?? "\(string)"
-        let markedRange = markedTextRangeStorage
-        let markedAttributedString = markedTextAttributedStringStorage
-        let range = markedRange ?? effectiveReplacementRange(replacementRange)
-        if let markedRange {
-            markedTextRangeStorage = nil
-            markedTextAttributedStringStorage = nil
-            invalidateSyntaxRenderingAttributesForMarkedTextChange(from: markedRange, to: nil)
-        }
-        let didReplace = replaceText(
+        let range = markedTextRangeStorage ?? effectiveReplacementRange(replacementRange)
+        replaceText(
             in: range,
             with: replacement,
             selectedRange: NSRange(location: range.location + replacement.utf16.count, length: 0)
         )
-        if !didReplace {
-            markedTextRangeStorage = markedRange
-            markedTextAttributedStringStorage = markedAttributedString
-            if let markedRange {
-                invalidateSyntaxRenderingAttributesForMarkedTextChange(from: nil, to: markedRange)
-            }
-        }
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
@@ -282,7 +268,8 @@ extension SyntaxEditorTextInputView {
         guard replaceText(
             in: range,
             with: NSAttributedString(string: replacement, attributes: typingAttributes),
-            selectedRange: selectedRange
+            selectedRange: selectedRange,
+            commitsMarkedText: true
         ) else { return false }
         didChangeTextNotification()
         return true
@@ -292,10 +279,12 @@ extension SyntaxEditorTextInputView {
     private func replaceText(
         in range: NSRange,
         with attributedReplacement: NSAttributedString,
-        selectedRange: NSRange
+        selectedRange: NSRange,
+        commitsMarkedText: Bool = false
     ) -> Bool {
         let replacement = attributedReplacement.string
         guard shouldChangeText(inRanges: [range], replacementStrings: [replacement]) else { return false }
+        if commitsMarkedText, hasMarkedText() { unmarkText() }
         let previousSource = storage.string
         textFinder.noteClientStringWillChange()
         textContentStorage.performEditingTransaction {

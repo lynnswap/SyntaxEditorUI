@@ -216,6 +216,7 @@
       let previousText = textView.string
       let previousSelection = textView.selectedRange()
       let textChanged = !edit.replacements.isEmpty
+      if textView.hasMarkedText() { textView.unmarkText() }
 
       isApplyingModel = true
       if textChanged, !applyTextEdits(edit.replacements) {

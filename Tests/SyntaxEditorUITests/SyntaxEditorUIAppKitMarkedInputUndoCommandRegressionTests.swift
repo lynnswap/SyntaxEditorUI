@@ -87,8 +87,13 @@ extension SyntaxEditorUITests {
         )
         #expect(!editor.textView.hasMarkedText())
 
+        recorder.onChange = nil
+        editor.textView.setMarkedText(
+            "か", selectedRange: NSRange(location: 1, length: 0), replacementRange: editor.selectedRange
+        )
         recorder.onChange = { editor.update(model: next) }
-        editor.textView.syntaxEditorShiftRight(nil)
+        editor.textView.insertText("(", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(!editor.textView.hasMarkedText())
         #expect(editor.model === next)
         #expect(next.textRevision == 0)
         #expect(editor.textView.undoManager?.canUndo == false)

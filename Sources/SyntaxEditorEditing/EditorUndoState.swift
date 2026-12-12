@@ -33,7 +33,7 @@ package final class EditorUndoManager: UndoManager {
     package func discardingEdits(for editor: AnyObject, replacingDocument: Bool) -> EditorUndoManager {
         // Foundation must finish its current undo group. Any edits made before
         // it returns would otherwise become redo actions for the old document.
-        if isApplyingEdit {
+        if isApplyingEdit && replacingDocument {
             removeAllActions(withTarget: editor)
             let next = EditorUndoManager()
             next.allowsMutation = allowsMutation
