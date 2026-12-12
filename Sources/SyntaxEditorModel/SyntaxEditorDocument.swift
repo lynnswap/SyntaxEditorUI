@@ -1,5 +1,4 @@
 import Observation
-import ObservationBridge
 import Foundation
 import SyntaxEditorCoreTypes
 import SyntaxEditorTheme
@@ -12,22 +11,9 @@ import SyntaxEditorTheme
 ///
 /// Access the model on the main actor. Text and selection ranges use UTF-16
 /// coordinates, matching `NSRange` operations on `NSString`.
-/// Editors and comparisons prepare observation on first use. ``prepare()`` can
-/// warm up the shared runtime during asynchronous app setup.
 @MainActor
 @Observable
 public final class SyntaxEditorModel {
-    /// Prepares the observation runtime used by editors and document comparisons.
-    ///
-    /// This optional warm-up moves runtime lookup off the main actor before an
-    /// editor or comparison needs it. Repeated calls reuse prepared runtime
-    /// handles. Synchronous initializers can also run before preparation finishes;
-    /// they perform or join any required runtime lookup on the caller's thread.
-    /// - Throws: An observation runtime preparation failure or cancellation.
-    public static func prepare() async throws {
-        try await PortableObservationTracking.prepare()
-    }
-
     private let display: DisplaySettings
     private struct Contents {
         let text: String
@@ -251,6 +237,28 @@ public final class SyntaxEditorModel {
         theme.resolved(for: language).base.font.size
     }
 
+    package func observeDocument(onChange: @escaping @MainActor () -> Void) -> EditorModelObservation {
+        EditorModelObservation(read: {
+            _ = self.contents
+            _ = self.selectedRangeStorage
+        }, onChange: onChange)
+    }
+
+    package func observeConfiguration(onChange: @escaping @MainActor () -> Void) -> EditorModelObservation {
+        EditorModelObservation(read: {
+            self.readDisplaySettings()
+            _ = self.isEditable
+        }, onChange: onChange)
+    }
+
+    func readDisplaySettings() {
+        _ = display.language
+        _ = display.theme
+        _ = display.fontSizeDelta
+        _ = display.lineWrappingEnabled
+        _ = display.drawsBackground
+    }
+
     package func incrementalChange(since revision: Int) -> SyntaxEditorTextChange? {
         guard let latestTextChange, latestTextChange.kind == .incremental,
               revision == latestTextChange.textRevision - 1 else { return nil }
@@ -304,36 +312,42 @@ private final class DisplaySettings {
 }
 
 @MainActor
-package struct EditorModelObservation {
-    package let configuration: PortableObservationTracking.Token
-    package let document: PortableObservationTracking.Token
+@Observable
+package final class EditorModelObservation {
+    private var read: (@MainActor () -> Void)?
+    private let onChange: @MainActor () -> Void
+    @ObservationIgnored package private(set) var pendingUpdate: Task<Void, Never>?
 
-    package init(
-        configure: @escaping @MainActor (_ initial: Bool) -> Void,
-        updateDocument: @escaping @MainActor (_ initial: Bool) -> Void
-    ) {
-        configuration = Self.observe(configure)
-        document = Self.observe(updateDocument)
+    init(read: @escaping @MainActor () -> Void, onChange: @escaping @MainActor () -> Void) {
+        self.read = read
+        self.onChange = onChange
+        track()
     }
 
-    package func cancel() {
-        configuration.cancel()
-        document.cancel()
+    isolated deinit {
+        // The first change ends tracking for every input. Clearing the tracked
+        // closure detaches from documents that outlive this observation.
+        read = nil
+        pendingUpdate?.cancel()
     }
 
-    private static func observe(
-        _ apply: @escaping @MainActor (Bool) -> Void
-    ) -> PortableObservationTracking.Token {
-        // Rebinding is synchronous even if the observation runtime defers its first pass.
-        var initial = true
-        let token = withPortableContinuousObservation { _ in
-            apply(initial)
-            initial = false
+    private func track() {
+        withObservationTracking {
+            read?()
+        } onChange: { [weak self] in
+            // Only main-actor model properties are tracked. Observation calls
+            // back before the write, so read the committed state on the next turn.
+            guard let self else { return }
+            MainActor.assumeIsolated { scheduleUpdate() }
         }
-        if initial {
-            apply(true)
-            initial = false
+    }
+
+    private func scheduleUpdate() {
+        pendingUpdate = Task { [weak self] in
+            guard let self else { return }
+            pendingUpdate = nil
+            track()
+            onChange()
         }
-        return token
     }
 }

@@ -1,5 +1,4 @@
 import Foundation
-import ObservationBridge
 import Testing
 @testable import SyntaxEditorUI
 
@@ -35,46 +34,6 @@ struct SyntaxEditorTestContext {
             drawsBackground: drawsBackground,
             fontSizeDelta: fontSizeDelta
         )
-    }
-}
-
-struct SyntaxEditorRenderedEditorState: Sendable, Equatable {
-    var isEditable: Bool
-    var wrapsLines: Bool
-}
-
-@MainActor
-final class SyntaxEditorObservationPassCounter {
-    var value = 0
-
-    func next() -> Int {
-        value += 1
-        return value
-    }
-}
-
-@MainActor
-func syntaxEditorDrainMainActorObservationDelivery<Value>(
-    recording values: ObservedValues<Value>,
-    stablePassCount: Int = 2,
-    maximumDrainPasses: Int = 8
-) async {
-    var previousCount = values.snapshot().count
-    var stableCount = 0
-
-    for _ in 0..<maximumDrainPasses {
-        await Task { @MainActor in }.value
-
-        let currentCount = values.snapshot().count
-        if currentCount == previousCount {
-            stableCount += 1
-            if stableCount >= stablePassCount {
-                return
-            }
-        } else {
-            previousCount = currentCount
-            stableCount = 0
-        }
     }
 }
 

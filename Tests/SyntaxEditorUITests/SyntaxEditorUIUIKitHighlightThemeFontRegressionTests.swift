@@ -1,7 +1,6 @@
 #if canImport(UIKit)
 import Foundation
 import Observation
-import ObservationBridge
 import SwiftUI
 import Testing
 import UIKit
@@ -16,17 +15,14 @@ extension SyntaxEditorUITests {
         let context = SyntaxEditorTestContext(text: "plain text", language: .plainText)
         let editor = SyntaxEditorView(testContext: context)
         layoutIOSEditorView(editor)
-        let delivery = try #require(editor.modelConfigurationDeliveryForTesting)
-        let appliedFonts = await delivery.values {
-            (editor.storage.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)?.pointSize
-        }
         let expected = editor.resolvedBaseFont(fontSizeDelta: 4).pointSize
 
         context.model.fontSizeDelta = 4
 
         let installed = try #require(editor.storage.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
         #expect(editor.font.isEqual(installed))
-        #expect(await appliedFonts.waitUntilValue(expected))
+        await editor.configurationObservation?.pendingUpdate?.value
+        #expect((editor.storage.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)?.pointSize == expected)
         #expect(editor.font.pointSize == expected)
     }
 
@@ -133,15 +129,6 @@ extension SyntaxEditorUITests {
             theme: theme
         )
         let editorView = SyntaxEditorView(testContext: model, highlighter: SyntaxEditorUITestHighlighter())
-        guard let delivery = editorView.modelConfigurationDeliveryForTesting else {
-            Issue.record("Expected SyntaxEditorView to expose its production configuration delivery")
-            return
-        }
-        let clearsBackground = await delivery.values {
-            syntaxEditorUITestColorsEqual(editorView.backgroundColor, UIColor.clear)
-                && syntaxEditorUITestColorsEqual(editorView.textContentView.backgroundColor, UIColor.clear)
-                && editorView.isOpaque == false
-        }
 
         #expect(syntaxEditorUITestColorsEqual(editorView.backgroundColor, background))
         #expect(syntaxEditorUITestColorsEqual(editorView.textContentView.backgroundColor, background))
@@ -149,7 +136,10 @@ extension SyntaxEditorUITests {
 
         model.model.drawsBackground = false
 
-        #expect(await clearsBackground.waitUntilValue(true))
+        await editorView.configurationObservation?.pendingUpdate?.value
+        #expect(syntaxEditorUITestColorsEqual(editorView.backgroundColor, UIColor.clear))
+        #expect(syntaxEditorUITestColorsEqual(editorView.textContentView.backgroundColor, UIColor.clear))
+        #expect(!editorView.isOpaque)
     }
 
     @Test("SyntaxEditorView resets nested empty-style iOS tokens to the base theme")

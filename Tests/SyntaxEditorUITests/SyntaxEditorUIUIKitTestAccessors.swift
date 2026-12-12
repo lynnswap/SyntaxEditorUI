@@ -1,5 +1,4 @@
 #if canImport(UIKit)
-import ObservationBridge
 import UIKit
 @testable import SyntaxEditorUI
 @testable import SyntaxEditorUIUIKit
@@ -16,10 +15,6 @@ extension SyntaxEditorView {
         applyObservedModelChange()
         applyObservedSelection(model.selectedRange)
     }
-
-    var modelDeliveryForTesting: PortableObservationTracking.Token? { modelObservation?.document }
-
-    var modelConfigurationDeliveryForTesting: PortableObservationTracking.Token? { modelObservation?.configuration }
 
     var renderedTextContentFrameForTesting: CGRect {
         textContentView.frame
@@ -73,6 +68,8 @@ extension SyntaxEditorComparisonView {
     /// Waits until the view shows the model's current comparison and
     /// `isReady` holds.
     func waitForPendingComparisonRefreshForTesting(until isReady: () -> Bool = { true }) async {
+        await comparisonObservation?.pendingUpdate?.value
+        await configurationObservation?.pendingUpdate?.value
         while refreshTask != nil || hasUnappliedComparisonContent
             || displayedSelection != model.selectedChangeIndex || !isReady() {
             if let task = refreshTask {
@@ -89,10 +86,6 @@ extension SyntaxEditorComparisonView {
             }
         }
     }
-
-    var comparisonDeliveryForTesting: PortableObservationTracking.Token? { comparisonObservation }
-
-    var comparisonConfigurationDeliveryForTesting: PortableObservationTracking.Token? { configurationObservation }
 
     var displayedPresentationForTesting: SyntaxEditorComparisonModel.Presentation { displayedPresentation }
 }

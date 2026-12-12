@@ -1,5 +1,4 @@
 import Foundation
-import ObservationBridge
 import Testing
 @testable import SyntaxEditorUI
 
@@ -109,11 +108,10 @@ extension SyntaxEditorUITests {
     func exactUnicodeTextReplacements() async throws {
         let context = SyntaxEditorTestContext(text: "é\n", language: .plainText)
         let editor = SyntaxEditorView(testContext: context, highlighter: SyntaxEditorUITestHighlighter())
-        let delivery = try #require(editor.modelDeliveryForTesting)
-        let rendered = await delivery.values { Array(editor.text.utf16) }
 
         context.model.text = "e\u{301}\n"
-        #expect(await rendered.waitUntilValue(Array("e\u{301}\n".utf16)))
+        await editor.documentObservation?.pendingUpdate?.value
+        #expect(Array(editor.text.utf16) == Array("e\u{301}\n".utf16))
         #expect(context.model.textRevision == 1)
 
         editor.text = "é\n"

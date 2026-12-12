@@ -1,6 +1,5 @@
 #if canImport(AppKit)
   import AppKit
-  import ObservationBridge
   import SyntaxEditorCore
   import SyntaxEditorUICommon
 

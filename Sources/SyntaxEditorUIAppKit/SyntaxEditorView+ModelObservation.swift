@@ -47,23 +47,21 @@
 
     func startModelObservation() {
       let document = model
-      let observation = EditorModelObservation(
-        configure: { [weak self] initial in
-          guard let self, self.model === document else { return }
-          self.applyObservedConfiguration(schedulesHighlight: !initial)
-        },
-        updateDocument: { [weak self] initial in
-          guard let self, self.model === document else { return }
-          self.applyObservedModelChange(forceTextUpdate: initial)
-          self.applyObservedSelection(self.model.selectedRange)
-        }
-      )
-      // Initial delivery can switch documents from a native selection callback.
-      guard model === document else {
-        observation.cancel()
-        return
+      configurationObservation = document.observeConfiguration { [weak self] in
+        self?.applyObservedConfiguration()
       }
-      modelObservation = observation
+      documentObservation = document.observeDocument { [weak self] in
+        guard let self else { return }
+        applyObservedModelChange()
+        guard model === document else { return }
+        applyObservedSelection(document.selectedRange)
+      }
+      applyObservedConfiguration(schedulesHighlight: false)
+      guard model === document else { return }
+      applyObservedModelChange(forceTextUpdate: true)
+      // Native selection callbacks can rebind the view during the initial update.
+      guard model === document else { return }
+      applyObservedSelection(document.selectedRange)
     }
 
     // Observation can deliver a programmatic change after the next input event.

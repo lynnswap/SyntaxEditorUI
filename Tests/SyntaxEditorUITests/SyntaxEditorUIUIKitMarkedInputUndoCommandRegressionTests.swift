@@ -1,7 +1,6 @@
 #if canImport(UIKit)
 import Foundation
 import Observation
-import ObservationBridge
 import SwiftUI
 import Testing
 import UIKit
@@ -10,10 +9,9 @@ import UIKit
 @testable import SyntaxEditorUIUIKit
 
 extension SyntaxEditorUITests {
-    @Test("SyntaxEditorViewController renders source-of-truth state on iOS with optional preparation", arguments: [false, true])
+    @Test("SyntaxEditorViewController renders source-of-truth state on iOS")
     @MainActor
-    func syntaxEditorViewControllerIOSRendersSourceOfTruthState(preparesObservation: Bool) async throws {
-        let preparation = preparesObservation ? Task.detached { try await PortableObservationTracking.prepare() } : nil
+    func syntaxEditorViewControllerIOSRendersSourceOfTruthState() async throws {
         let model = SyntaxEditorTestContext(text: "{}", language: SyntaxLanguage.javascript)
         let controller = SyntaxEditorViewController(testContext: model)
         controller.loadViewIfNeeded()
@@ -21,20 +19,15 @@ extension SyntaxEditorUITests {
         #expect(controller.model === model.model)
         #expect(controller.editorView.model === model.model)
 
-        guard let delivery = controller.editorView.modelDeliveryForTesting else {
-            Issue.record("Expected SyntaxEditorViewController to expose its production model delivery")
-            return
-        }
-        let renderedText = await delivery.values {
-            controller.editorView.text
-        }
-
-        #expect(await renderedText.waitUntilValue("{}"))
+        #expect(controller.editorView.text == "{}")
 
         model.model.replaceText("{\"enabled\":true}")
 
-        #expect(await renderedText.waitUntilValue("{\"enabled\":true}"))
+        await controller.editorView.documentObservation?.pendingUpdate?.value
+        #expect(controller.editorView.text == "{\"enabled\":true}")
 
+        model.model.text = "pending edit"
+        let oldUpdate = try #require(controller.editorView.documentObservation?.pendingUpdate)
         let originalEditorView = controller.editorView
         let replacementModel = SyntaxEditorModel(text: "let replacement = true", language: SyntaxLanguage.swift)
 
@@ -42,17 +35,10 @@ extension SyntaxEditorUITests {
 
         #expect(controller.editorView === originalEditorView)
         #expect(controller.editorView.model === replacementModel)
-        #expect(delivery.isActive == false)
-
-        guard let replacementDelivery = controller.editorView.modelDeliveryForTesting else {
-            Issue.record("Expected replacement model delivery")
-            return
-        }
-        let replacementRenderedText = await replacementDelivery.values {
-            controller.editorView.text
-        }
-        #expect(await replacementRenderedText.waitUntilValue("let replacement = true"))
-        try await preparation?.value
+        #expect(controller.editorView.text == "let replacement = true")
+        await oldUpdate.value
+        #expect(oldUpdate.isCancelled)
+        #expect(controller.editorView.text == "let replacement = true")
     }
 
     @Test("Rebinding during selection delivery keeps observing the latest model", arguments: [false, true])
@@ -76,10 +62,9 @@ extension SyntaxEditorUITests {
         try #require(editor.model === latest)
         #expect(editor.text == "new")
         #expect(latest.selectedRange == NSRange(location: 0, length: 0))
-        let delivery = try #require(editor.modelConfigurationDeliveryForTesting)
-        let wrapping = await delivery.values { editor.lastAppliedLineWrappingEnabled }
         latest.lineWrappingEnabled = true
-        #expect(await wrapping.waitUntilValue(true))
+        await editor.configurationObservation?.pendingUpdate?.value
+        #expect(editor.lastAppliedLineWrappingEnabled)
     }
 
     @Test("SyntaxEditorView is the iOS custom scroll text input surface")
@@ -601,19 +586,13 @@ extension SyntaxEditorUITests {
     func syntaxEditorViewIOSTextObservation() async {
         let model = SyntaxEditorTestContext(text: "const answer = 42;", language: SyntaxLanguage.javascript)
         let editorView = SyntaxEditorView(testContext: model)
-        guard let delivery = editorView.modelDeliveryForTesting else {
-            Issue.record("Expected SyntaxEditorView to expose its production document delivery")
-            return
-        }
-        let renderedText = await delivery.values {
-            editorView.text
-        }
 
-        #expect(await renderedText.waitUntilValue("const answer = 42;"))
+        #expect(editorView.text == "const answer = 42;")
 
         model.model.replaceText("{\"enabled\":true}")
 
-        #expect(await renderedText.waitUntilValue("{\"enabled\":true}"))
+        await editorView.documentObservation?.pendingUpdate?.value
+        #expect(editorView.text == "{\"enabled\":true}")
     }
 
     @Test("SyntaxEditorView does not rerun iOS configuration observation for document changes")
@@ -621,31 +600,14 @@ extension SyntaxEditorUITests {
     func syntaxEditorViewIOSConfigurationObservationIgnoresDocumentChanges() async {
         let model = SyntaxEditorTestContext(text: "const answer = 42;", language: SyntaxLanguage.javascript)
         let editorView = SyntaxEditorView(testContext: model)
-        guard let configurationDelivery = editorView.modelConfigurationDeliveryForTesting,
-              let documentDelivery = editorView.modelDeliveryForTesting
-        else {
-            Issue.record("Expected SyntaxEditorView to expose its production deliveries")
-            return
-        }
-        let configurationPassCounter = SyntaxEditorObservationPassCounter()
-        let configurationPasses = await configurationDelivery.values {
-            configurationPassCounter.next()
-        }
-        let renderedText = await documentDelivery.values {
-            editorView.text
-        }
-
-        #expect(await configurationPasses.waitUntilValue(1))
-
-        model.model.language = SyntaxLanguage.json
-
-        #expect(await configurationPasses.waitUntilValue(2))
+        model.model.language = .json
+        #expect(editorView.configurationObservation?.pendingUpdate != nil)
+        await editorView.configurationObservation?.pendingUpdate?.value
 
         model.model.replaceText("{\"enabled\":true}")
-
-        #expect(await renderedText.waitUntilValue("{\"enabled\":true}"))
-        await syntaxEditorDrainMainActorObservationDelivery(recording: configurationPasses)
-        #expect(configurationPasses.snapshot() == [1, 2])
+        #expect(editorView.configurationObservation?.pendingUpdate == nil)
+        await editorView.documentObservation?.pendingUpdate?.value
+        #expect(editorView.text == "{\"enabled\":true}")
     }
 
     @Test("SyntaxEditorView clamps iOS horizontal offset after observed text replacement")
@@ -677,25 +639,13 @@ extension SyntaxEditorUITests {
         let model = SyntaxEditorTestContext(text: longSyntaxEditorLine, language: SyntaxLanguage.swift)
         let editorView = SyntaxEditorView(testContext: model)
         layoutIOSEditorView(editorView)
-        guard let delivery = editorView.modelConfigurationDeliveryForTesting else {
-            Issue.record("Expected SyntaxEditorView to expose its production configuration delivery")
-            return
-        }
-        let renderedState = await delivery.values {
-            SyntaxEditorRenderedEditorState(
-                isEditable: editorView.isEditable,
-                wrapsLines: editorView.container.widthTracksTextView
-            )
-        }
 
         model.model.isEditable = false
         model.model.lineWrappingEnabled = true
 
-        #expect(
-            await renderedState.waitUntilValue(
-                SyntaxEditorRenderedEditorState(isEditable: false, wrapsLines: true)
-            )
-        )
+        await editorView.configurationObservation?.pendingUpdate?.value
+        #expect(!editorView.isEditable)
+        #expect(editorView.container.widthTracksTextView)
         layoutIOSEditorView(editorView)
         #expect(editorView.contentSize.width <= editorView.bounds.width + 1)
         #expect(editorView.contentSize.height > editorView.bounds.height + 1)
@@ -703,11 +653,9 @@ extension SyntaxEditorUITests {
 
         model.model.lineWrappingEnabled = false
 
-        #expect(
-            await renderedState.waitUntilValue(
-                SyntaxEditorRenderedEditorState(isEditable: false, wrapsLines: false)
-            )
-        )
+        await editorView.configurationObservation?.pendingUpdate?.value
+        #expect(!editorView.isEditable)
+        #expect(!editorView.container.widthTracksTextView)
         layoutIOSEditorView(editorView)
         #expect(editorView.contentSize.width > editorView.bounds.width + 1)
         #expect(editorView.container.size.width > editorView.bounds.width)
@@ -718,17 +666,9 @@ extension SyntaxEditorUITests {
 
         model.model.lineWrappingEnabled = true
 
-        let finalRenderedState = await delivery.values {
-            SyntaxEditorRenderedEditorState(
-                isEditable: editorView.isEditable,
-                wrapsLines: editorView.container.widthTracksTextView
-            )
-        }
-        #expect(
-            await finalRenderedState.waitUntilValue(
-                SyntaxEditorRenderedEditorState(isEditable: false, wrapsLines: true)
-            )
-        )
+        await editorView.configurationObservation?.pendingUpdate?.value
+        #expect(!editorView.isEditable)
+        #expect(editorView.container.widthTracksTextView)
         layoutIOSEditorView(editorView)
         #expect(editorView.contentSize.width <= editorView.bounds.width + 1)
     }

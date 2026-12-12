@@ -1,6 +1,5 @@
 #if canImport(AppKit)
 import AppKit
-import ObservationBridge
 import Testing
 @testable import SyntaxEditorUI
 @testable import SyntaxEditorUIAppKit
@@ -92,13 +91,12 @@ extension SyntaxEditorUITests {
         editor.contentView.scroll(to: NSPoint(x: 0, y: line.minY))
         editor.reflectScrolledClipView(editor.contentView)
         let revision = context.model.textRevision + 1
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let ready = await delivery.values {
-            context.model.textRevision == revision && view.model.changeCount != nil
-        }
         let retained = (0..<138).map { "common \($0)\n" }.joined()
         context.model.text = "inserted one\ninserted two\n" + retained
-        #expect(await ready.waitUntilValue(true))
+        await view.model.textObservation?.pendingUpdate?.value
+        await view.model.calculation?.value
+        #expect(context.model.textRevision == revision)
+        #expect(view.model.changeCount != nil)
         await view.waitForPendingComparisonRefreshForTesting()
         let currentY = editor.textView.convert(editor.contentView.bounds.origin, from: editor.contentView).y
         let referenceY = view.originalEditor.textView.convert(view.originalEditor.contentView.bounds.origin, from: view.originalEditor.contentView).y
@@ -119,16 +117,15 @@ extension SyntaxEditorUITests {
         #expect(actions.map(\.name) == ["Next change", "Previous change"])
         let next = try #require(actions.first?.handler)
         let previous = try #require(actions.last?.handler)
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let selection = await delivery.values { view.model.selectedChangeIndex }
         #expect(next())
-        #expect(await selection.waitUntilValue(0))
         await view.waitForPendingComparisonRefreshForTesting()
         #expect(ruler.accessibilityValue() as? String == "Change 1 of 2")
         #expect(next())
-        #expect(await selection.waitUntilValue(1))
+        await view.comparisonObservation?.pendingUpdate?.value
+        #expect(view.model.selectedChangeIndex == 1)
         #expect(previous())
-        #expect(await selection.waitUntilValue(0))
+        await view.comparisonObservation?.pendingUpdate?.value
+        #expect(view.model.selectedChangeIndex == 0)
         #expect(context.model.text == source)
     }
 
@@ -191,11 +188,9 @@ extension SyntaxEditorUITests {
                 with: .leftMouseDown, location: location, modifierFlags: [], timestamp: 0,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1
             ))
-            let delivery = try #require(view.comparisonDeliveryForTesting)
-            let selected = await delivery.values { view.model.selectedChangeIndex }
             ruler.mouseDown(with: event)
-            #expect(await selected.waitUntilValue(0))
             await view.waitForPendingComparisonRefreshForTesting()
+            #expect(view.displayedSelection == 0)
             #expect(editor.contentView.bounds.origin == before)
             #expect(context.model.text == source)
         }
@@ -221,17 +216,12 @@ extension SyntaxEditorUITests {
         editor.reflectScrolledClipView(editor.contentView)
         layoutComparisonIntegrationFixture(view)
         #expect(abs(editor.contentView.bounds.minY - bottomBounds().minY) < 1)
-        let editorDelivery = try #require(editor.modelConfigurationDeliveryForTesting)
-        let referenceDelivery = try #require(view.originalEditor.modelConfigurationDeliveryForTesting)
-        let comparisonDelivery = try #require(view.comparisonConfigurationDeliveryForTesting)
         let expected = editor.resolvedBaseFont(fontSizeDelta: 4).pointSize
-        let currentFont = await editorDelivery.values { editor.textView.font?.pointSize }
-        let referenceFont = await referenceDelivery.values { view.originalEditor.textView.font?.pointSize }
-        let configuration = await comparisonDelivery.values { context.model.fontSizeDelta }
         context.model.fontSizeDelta = 4
-        #expect(await currentFont.waitUntilValue(expected))
-        #expect(await referenceFont.waitUntilValue(expected))
-        #expect(await configuration.waitUntilValue(4))
+        await editor.configurationObservation?.pendingUpdate?.value
+        #expect(editor.textView.font?.pointSize == expected)
+        await view.originalEditor.configurationObservation?.pendingUpdate?.value
+        #expect(view.originalEditor.textView.font?.pointSize == expected)
         await view.waitForPendingComparisonRefreshForTesting()
         layoutComparisonIntegrationFixture(view)
         #expect(abs(editor.contentView.bounds.minY - bottomBounds().minY) < 1)
@@ -281,21 +271,15 @@ extension SyntaxEditorUITests {
             if setting == "width" {
                 window.setContentSize(NSSize(width: 400, height: 420))
             } else {
-                let editorDelivery = try #require(editor.modelConfigurationDeliveryForTesting)
-                let comparisonDelivery = try #require(view.comparisonConfigurationDeliveryForTesting)
                 if setting == "font" {
                     let expected = editor.resolvedBaseFont(fontSizeDelta: 4).pointSize
-                    let font = await editorDelivery.values { editor.textView.font?.pointSize }
-                    let configuration = await comparisonDelivery.values { context.model.fontSizeDelta }
                     context.model.fontSizeDelta = 4
-                    #expect(await font.waitUntilValue(expected))
-                    #expect(await configuration.waitUntilValue(4))
+                    await editor.configurationObservation?.pendingUpdate?.value
+                    #expect(editor.textView.font?.pointSize == expected)
                 } else {
-                    let scrolling = await editorDelivery.values { editor.hasHorizontalScroller }
-                    let configuration = await comparisonDelivery.values { context.model.lineWrappingEnabled }
                     context.model.lineWrappingEnabled = false
-                    #expect(await scrolling.waitUntilValue(true))
-                    #expect(await configuration.waitUntilValue(false))
+                    await editor.configurationObservation?.pendingUpdate?.value
+                    #expect(editor.hasHorizontalScroller)
                 }
                 await view.waitForPendingComparisonRefreshForTesting()
             }
@@ -336,17 +320,12 @@ extension SyntaxEditorUITests {
         try #require(before > prefix.utf16.count && before < prefix.utf16.count + removed.utf16.count)
         let selection = deleted.selectedRange()
         let referenceSelection = view.model.original.selectedRange
-        let editorDelivery = try #require(editor.modelConfigurationDeliveryForTesting)
-        let referenceDelivery = try #require(view.originalEditor.modelConfigurationDeliveryForTesting)
-        let comparisonDelivery = try #require(view.comparisonConfigurationDeliveryForTesting)
         let expected = editor.resolvedBaseFont(fontSizeDelta: 4).pointSize
-        let currentFont = await editorDelivery.values { editor.textView.font?.pointSize }
-        let referenceFont = await referenceDelivery.values { view.originalEditor.textView.font?.pointSize }
-        let configuration = await comparisonDelivery.values { context.model.fontSizeDelta }
         context.model.fontSizeDelta = 4
-        #expect(await currentFont.waitUntilValue(expected))
-        #expect(await referenceFont.waitUntilValue(expected))
-        #expect(await configuration.waitUntilValue(4))
+        await editor.configurationObservation?.pendingUpdate?.value
+        #expect(editor.textView.font?.pointSize == expected)
+        await view.originalEditor.configurationObservation?.pendingUpdate?.value
+        #expect(view.originalEditor.textView.font?.pointSize == expected)
         await view.waitForPendingComparisonRefreshForTesting()
         layoutComparisonIntegrationFixture(view)
         let updated = try #require(view.inlineLayout.deletedViews[0])
@@ -388,26 +367,19 @@ extension SyntaxEditorUITests {
             if setting == "width" {
                 window.setContentSize(NSSize(width: 400, height: 420))
             } else {
-                let delivery = try #require(editor.modelConfigurationDeliveryForTesting)
-                let referenceDelivery = try #require(view.originalEditor.modelConfigurationDeliveryForTesting)
-                let comparisonDelivery = try #require(view.comparisonConfigurationDeliveryForTesting)
                 if setting == "font" {
-                    let font = await delivery.values { editor.textView.font?.pointSize }
-                    let referenceFont = await referenceDelivery.values { view.originalEditor.textView.font?.pointSize }
-                    let configuration = await comparisonDelivery.values { context.model.fontSizeDelta }
                     let expected = editor.resolvedBaseFont(fontSizeDelta: 4).pointSize
                     context.model.fontSizeDelta = 4
-                    #expect(await font.waitUntilValue(expected))
-                    #expect(await referenceFont.waitUntilValue(expected))
-                    #expect(await configuration.waitUntilValue(4))
+                    await editor.configurationObservation?.pendingUpdate?.value
+                    #expect(editor.textView.font?.pointSize == expected)
+                    await view.originalEditor.configurationObservation?.pendingUpdate?.value
+                    #expect(view.originalEditor.textView.font?.pointSize == expected)
                 } else {
-                    let wraps = await delivery.values { editor.textView.isHorizontallyResizable }
-                    let referenceWraps = await referenceDelivery.values { view.originalEditor.textView.isHorizontallyResizable }
-                    let configuration = await comparisonDelivery.values { context.model.lineWrappingEnabled }
                     context.model.lineWrappingEnabled = false
-                    #expect(await wraps.waitUntilValue(true))
-                    #expect(await referenceWraps.waitUntilValue(true))
-                    #expect(await configuration.waitUntilValue(false))
+                    await editor.configurationObservation?.pendingUpdate?.value
+                    #expect(editor.textView.isHorizontallyResizable)
+                    await view.originalEditor.configurationObservation?.pendingUpdate?.value
+                    #expect(view.originalEditor.textView.isHorizontallyResizable)
                 }
                 await view.waitForPendingComparisonRefreshForTesting()
             }
@@ -448,10 +420,7 @@ extension SyntaxEditorUITests {
         _ view: SyntaxEditorComparisonView,
         to presentation: SyntaxEditorComparisonModel.Presentation
     ) async throws {
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let presentations = await delivery.values { view.model.presentation }
         view.model.presentation = presentation
-        #expect(await presentations.waitUntilValue(presentation))
         await view.waitForPendingComparisonRefreshForTesting {
             view.displayedPresentationForTesting == presentation
         }

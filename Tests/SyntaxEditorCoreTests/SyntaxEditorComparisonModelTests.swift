@@ -1,5 +1,5 @@
 import Foundation
-import ObservationBridge
+import Observation
 import Testing
 import SyntaxEditorCore
 @testable import SyntaxEditorModel
@@ -27,9 +27,8 @@ struct SyntaxEditorComparisonModelTests {
         #expect(document.selectedRange == NSRange(location: 2, length: 0))
     }
 
-    @Test("Comparison results invalidate immediately with optional preparation", .serialized, arguments: [false, true])
-    func updates(preparesObservation: Bool) async throws {
-        let preparation = preparesObservation ? Task.detached { try await PortableObservationTracking.prepare() } : nil
+    @Test("Comparison results invalidate immediately")
+    func updates() async throws {
         let document = SyntaxEditorModel(text: "a\n")
         let model = SyntaxEditorComparisonModel(originalText: "a\n", modified: document)
         #expect(try await ready(model).isEmpty)
@@ -44,7 +43,6 @@ struct SyntaxEditorComparisonModelTests {
         #expect(model.selectedChangeIndex == nil)
         #expect(try await ready(model).isEmpty)
         #expect(document.textRevision == 1)
-        try await preparation?.value
     }
 
     @Test("Normalization-only replacements remain observable")
@@ -52,14 +50,16 @@ struct SyntaxEditorComparisonModelTests {
         let document = SyntaxEditorModel(text: "é\n")
         let model = SyntaxEditorComparisonModel(originalText: "é\n", modified: document)
         _ = try await ready(model)
-        let observation = withPortableContinuousObservation { _ in _ = document.text }
-        defer { observation.cancel() }
-        let values = await observation.values { Array(document.text.utf16) }
-
-        document.text = "e\u{301}\n"
+        await confirmation("The document publishes changes in Unicode normalization") { changed in
+            withObservationTracking {
+                _ = document.text
+            } onChange: {
+                changed()
+            }
+            document.text = "e\u{301}\n"
+        }
         #expect(document.textRevision == 1)
         #expect(document.text.utf16.elementsEqual("e\u{301}\n".utf16))
-        #expect(await values.waitUntilValue(Array("e\u{301}\n".utf16)))
         #expect(try await ready(model).count == 1)
         model.originalText = "e\u{301}\n"
         #expect(try await ready(model).isEmpty)
@@ -71,23 +71,21 @@ struct SyntaxEditorComparisonModelTests {
         let model = SyntaxEditorComparisonModel(originalText: "old", modified: document)
         let changes = try await ready(model)
         #expect(model.selectNextChange())
-        let observation = withPortableContinuousObservation { _ in
-            _ = model.original.fontSizeDelta
-            _ = model.original.language
-            _ = model.original.lineWrappingEnabled
-        }
-        defer { observation.cancel() }
-        let values = await observation.values {
-            model.original.fontSizeDelta == 3
-                && model.original.language == .swift
-                && model.original.lineWrappingEnabled
+        await confirmation("The reference observes shared display settings") { changed in
+            withObservationTracking {
+                _ = model.original.fontSizeDelta
+            } onChange: {
+                changed()
+            }
+            document.fontSizeDelta = 3
         }
         model.presentation = .sideBySide
-        document.fontSizeDelta = 3
         document.language = .swift
         document.lineWrappingEnabled = true
         #expect(model.original.language == .swift)
-        #expect(await values.waitUntilValue(true))
+        #expect(model.original.fontSizeDelta == 3)
+        #expect(model.original.lineWrappingEnabled)
+        #expect(model.textObservation?.pendingUpdate == nil)
         #expect(model.changes == changes)
         #expect(model.changeCount == 1)
         #expect(model.selectedChangeIndex == 0)
@@ -161,11 +159,9 @@ struct SyntaxEditorComparisonModelTests {
     }
 
     private func ready(_ model: SyntaxEditorComparisonModel) async throws -> [EditorComparisonEngine.Change] {
-        let observation = withPortableContinuousObservation { _ in _ = model.changes }
-        defer { observation.cancel() }
-        let values = await observation.values { model.changes }
-        let result = try #require(await values.waitUntil { $0 != nil })
-        return try #require(result)
+        await model.textObservation?.pendingUpdate?.value
+        await model.calculation?.value
+        return try #require(model.changes)
     }
 }
 

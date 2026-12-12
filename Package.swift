@@ -63,7 +63,6 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-toml", exact: "0.7.0"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-xml", exact: "0.7.0"),
         .package(url: "https://github.com/lynnswap/tree-sitter-swift", exact: "0.1.0"),
-        .package(url: "https://github.com/lynnswap/ObservationBridge", exact: "0.15.17"),
         .package(url: "https://github.com/ordo-one/benchmark", exact: "1.34.1", traits: []),
     ],
     targets: [
@@ -159,7 +158,6 @@ let package = Package(
             dependencies: [
                 "SyntaxEditorCoreTypes",
                 "SyntaxEditorTheme",
-                .product(name: "ObservationBridge", package: "observationbridge"),
             ],
             swiftSettings: syntaxEditorSwiftSettings
         ),
@@ -375,7 +373,6 @@ let package = Package(
             dependencies: [
                 "SyntaxEditorCore",
                 "SyntaxEditorUICommon",
-                .product(name: "ObservationBridge", package: "observationbridge"),
             ],
             swiftSettings: [
                 .swiftLanguageMode(.v6),
@@ -388,7 +385,6 @@ let package = Package(
             dependencies: [
                 "SyntaxEditorCore",
                 "SyntaxEditorUICommon",
-                .product(name: "ObservationBridge", package: "observationbridge"),
             ],
             swiftSettings: [
                 .swiftLanguageMode(.v6),
@@ -429,7 +425,6 @@ let package = Package(
                 "SyntaxEditorCore",
                 "SyntaxEditorModel",
                 "SyntaxEditorReferenceSamples",
-                .product(name: "ObservationBridge", package: "observationbridge"),
             ]
         ),
         .testTarget(
@@ -446,7 +441,6 @@ let package = Package(
                 "SyntaxEditorUI",
                 "SyntaxEditorUIAppKit",
                 "SyntaxEditorUIUIKit",
-                .product(name: "ObservationBridge", package: "observationbridge"),
             ]
         ),
     ]

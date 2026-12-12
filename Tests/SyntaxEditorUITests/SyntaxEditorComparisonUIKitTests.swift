@@ -1,6 +1,5 @@
 #if canImport(UIKit)
 import Foundation
-import ObservationBridge
 import Testing
 import UIKit
 @testable import SyntaxEditorUI
@@ -20,11 +19,12 @@ extension SyntaxEditorUITests {
         #expect(editor.becomeFirstResponder())
         let undo = try #require(editor.undoManager)
         let revision = context.model.textRevision + 1
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let ready = await delivery.values { context.model.textRevision == revision && view.model.changeCount != nil }
         editor.selectedRange = NSRange(location: source.utf16.count, length: 0)
         editor.insertText("!")
-        #expect(await ready.waitUntilValue(true))
+        await view.model.textObservation?.pendingUpdate?.value
+        await view.model.calculation?.value
+        #expect(context.model.textRevision == revision)
+        #expect(view.model.changeCount != nil)
         await settleIOSComparison(view)
         let selection = editor.selectedRange
         for presentation: SyntaxEditorComparisonModel.Presentation in [.changeMarkers, .sideBySide, .inline] {
@@ -56,13 +56,14 @@ extension SyntaxEditorUITests {
         #expect(!editor.isFirstResponder)
         editor.selectedRange = NSRange(location: source.utf16.count, length: 0)
         let revision = context.model.textRevision + 1
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let ready = await delivery.values { context.model.textRevision == revision && view.model.changeCount != nil }
         // Drive the IME protocol without starting a separate system input session.
         let inputClient = SyntaxEditorUITestInputDelegate()
         editor.inputDelegate = inputClient
         editor.setMarkedText("かな", selectedRange: NSRange(location: 2, length: 0))
-        #expect(await ready.waitUntilValue(true))
+        await view.model.textObservation?.pendingUpdate?.value
+        await view.model.calculation?.value
+        #expect(context.model.textRevision == revision)
+        #expect(view.model.changeCount != nil)
         await settleIOSComparison(view)
         let marked = try #require(editor.markedTextRange as? SyntaxEditorView.TextRange).nsRange
         let selection = editor.selectedRange
@@ -286,10 +287,7 @@ extension SyntaxEditorUITests {
 
     @MainActor
     private func changeIOSComparison(_ view: SyntaxEditorComparisonView, to presentation: SyntaxEditorComparisonModel.Presentation) async throws {
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let values = await delivery.values { view.model.presentation }
         view.model.presentation = presentation
-        #expect(await values.waitUntilValue(presentation))
         await view.waitForPendingComparisonRefreshForTesting {
             view.displayedPresentationForTesting == presentation
         }

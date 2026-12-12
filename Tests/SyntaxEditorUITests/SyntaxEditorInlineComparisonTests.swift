@@ -1,6 +1,5 @@
 #if canImport(AppKit)
 import AppKit
-import ObservationBridge
 import Testing
 @testable import SyntaxEditorModel
 @testable import SyntaxEditorUI
@@ -83,14 +82,12 @@ extension SyntaxEditorUITests {
         let narrowFrame = narrow.convert(narrow.bounds, to: fixture.view.modifiedEditor.textView)
         #expect(endFrame.minY >= narrowFrame.maxY)
 
-        let modifiedDelivery = try #require(fixture.view.modifiedEditor.modelConfigurationDeliveryForTesting)
-        let originalDelivery = try #require(fixture.view.originalEditor.modelConfigurationDeliveryForTesting)
-        let modifiedFont = await modifiedDelivery.values { fixture.view.modifiedEditor.textView.font?.pointSize }
-        let originalFont = await originalDelivery.values { fixture.view.originalEditor.textView.font?.pointSize }
         let expected = fixture.view.modifiedEditor.resolvedBaseFont(fontSizeDelta: 4).pointSize
         context.model.fontSizeDelta = 4
-        #expect(await modifiedFont.waitUntilValue(expected))
-        #expect(await originalFont.waitUntilValue(expected))
+        await fixture.view.modifiedEditor.configurationObservation?.pendingUpdate?.value
+        #expect(fixture.view.modifiedEditor.textView.font?.pointSize == expected)
+        await fixture.view.originalEditor.configurationObservation?.pendingUpdate?.value
+        #expect(fixture.view.originalEditor.textView.font?.pointSize == expected)
         await fixture.view.waitForPendingComparisonRefreshForTesting()
         layoutInlineFixture(fixture.view)
         let enlarged = try #require(fixture.view.inlineLayout.deletedViews[0])
@@ -98,11 +95,11 @@ extension SyntaxEditorUITests {
         #expect(installedFont.pointSize == expected)
         let wrappedHeight = enlarged.frame.height
 
-        let modifiedWrapping = await modifiedDelivery.values { fixture.view.modifiedEditor.textView.isHorizontallyResizable }
-        let originalWrapping = await originalDelivery.values { fixture.view.originalEditor.textView.isHorizontallyResizable }
         context.model.lineWrappingEnabled = false
-        #expect(await modifiedWrapping.waitUntilValue(true))
-        #expect(await originalWrapping.waitUntilValue(true))
+        await fixture.view.modifiedEditor.configurationObservation?.pendingUpdate?.value
+        #expect(fixture.view.modifiedEditor.textView.isHorizontallyResizable)
+        await fixture.view.originalEditor.configurationObservation?.pendingUpdate?.value
+        #expect(fixture.view.originalEditor.textView.isHorizontallyResizable)
         await fixture.view.waitForPendingComparisonRefreshForTesting()
         layoutInlineFixture(fixture.view)
         let unwrapped = try #require(fixture.view.inlineLayout.deletedViews[0])
@@ -251,11 +248,10 @@ extension SyntaxEditorUITests {
         let bEdits = InlineStorageEditRecorder(storage: bStorage)
         defer { aEdits.stop(); bEdits.stop() }
         let reference = fixture.view.originalEditor
-        let delivery = try #require(reference.modelDeliveryForTesting)
-        let selected = await delivery.values { reference.textView.selectedRange() }
         let selection = NSRange(location: (original as NSString).range(of: "old A").location + 1, length: 2)
         fixture.view.model.original.selectedRange = selection
-        #expect(await selected.waitUntilValue(selection))
+        await reference.documentObservation?.pendingUpdate?.value
+        #expect(reference.textView.selectedRange() == selection)
         await fixture.view.waitForPendingComparisonRefreshForTesting {
             a.selectedRange() == NSRange(location: 1, length: 2)
         }
@@ -392,19 +388,13 @@ extension SyntaxEditorUITests {
             view.inlineLayout.deletedViews[0]?.selectedRange() == NSRange(location: 1, length: 4)
         }
         let modifiedSelection = view.modifiedEditor.selectedRange
-        let modifiedDelivery = try #require(view.modifiedEditor.modelConfigurationDeliveryForTesting)
-        let referenceDelivery = try #require(reference.modelConfigurationDeliveryForTesting)
-        let modifiedBaseApplied = await modifiedDelivery.values {
-            syntaxEditorUITestColorsEqual(view.modifiedEditor.baseForegroundColorForTesting(), updatedTheme.baseForeground)
-        }
-        let referenceBaseApplied = await referenceDelivery.values {
-            syntaxEditorUITestColorsEqual(reference.baseForegroundColorForTesting(), updatedTheme.baseForeground)
-        }
 
         context.model.theme = updatedTheme
 
-        #expect(await modifiedBaseApplied.waitUntilValue(true))
-        #expect(await referenceBaseApplied.waitUntilValue(true))
+        await view.modifiedEditor.configurationObservation?.pendingUpdate?.value
+        #expect(syntaxEditorUITestColorsEqual(view.modifiedEditor.baseForegroundColorForTesting(), updatedTheme.baseForeground))
+        await reference.configurationObservation?.pendingUpdate?.value
+        #expect(syntaxEditorUITestColorsEqual(reference.baseForegroundColorForTesting(), updatedTheme.baseForeground))
         #expect(reference.textView.selectedRange() == selection)
         await view.waitForPendingComparisonRefreshForTesting()
         layoutInlineFixture(view)

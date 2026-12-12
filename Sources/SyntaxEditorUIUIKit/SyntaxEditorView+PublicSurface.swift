@@ -105,7 +105,8 @@ extension SyntaxEditorView {
     public func update(model nextModel: SyntaxEditorModel) {
         guard model !== nextModel else { return }
 
-        modelObservation?.cancel()
+        documentObservation = nil
+        configurationObservation = nil
         clearHighlightCache()
         model = nextModel
         startModelObservation()

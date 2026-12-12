@@ -4,6 +4,13 @@ Update an app that uses an earlier SyntaxEditorUI release.
 
 Choose the section for the version you are upgrading to. Older sections describe the API at that release; the current API reference is the source of truth for new integrations.
 
+## Unreleased
+
+Remove calls to `try await SyntaxEditorModel.prepare()`. Editors and comparisons
+use Swift Observation directly and start observing their models during initialization.
+If you pinned ObservationBridge solely for SyntaxEditorUI, remove that pin.
+You can still call `SyntaxEditorHighlighting.prepare(_:)` to warm up language support.
+
 ## v0.19.0
 
 ObservationBridge is now pinned to 0.15.3, which uses ABIBridge 0.13.0. Update any
@@ -15,7 +22,7 @@ your macOS app target in each build configuration.
 ## v0.18.0
 
 ObservationBridge is now pinned to 0.15.0. Editors and comparison models prepare observation on first use. You can
-remove startup logic that waits for ``SyntaxEditorModel/prepare()`` before
+remove startup logic that waits for `SyntaxEditorModel.prepare()` before
 creating them.
 
 The existing `prepare()` API remains available for optional asynchronous warm-up.

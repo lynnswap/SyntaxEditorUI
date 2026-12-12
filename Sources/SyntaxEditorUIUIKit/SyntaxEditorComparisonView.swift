@@ -1,5 +1,4 @@
 #if canImport(UIKit)
-import ObservationBridge
 import SyntaxEditorCore
 import UIKit
 
@@ -21,8 +20,8 @@ public final class SyntaxEditorComparisonView: UIView {
     let inlineLayout: SyntaxEditorInlineComparisonLayout
     private let divider = UIView()
     lazy var viewport = SyntaxEditorComparisonViewport(comparison: self)
-    var comparisonObservation: PortableObservationTracking.Token?
-    var configurationObservation: PortableObservationTracking.Token?
+    var comparisonObservation: EditorModelObservation?
+    var configurationObservation: EditorModelObservation?
     var refreshTask: Task<Void, Never>?
     private var needsAppearanceRefresh = false
     private var displayedContent: SyntaxEditorComparisonModel.ContentIdentity?
@@ -70,8 +69,8 @@ public final class SyntaxEditorComparisonView: UIView {
             (view: SyntaxEditorComparisonView, _: UITraitCollection) in
             view.scheduleRefresh(appearanceChanged: true)
         }
-        refreshComparison()
         startObservation()
+        refreshComparison()
     }
 
     @available(*, unavailable)
@@ -89,8 +88,8 @@ public final class SyntaxEditorComparisonView: UIView {
         guard model !== nextModel else { return }
         viewport.performUpdate {
             viewport.reset()
-            comparisonObservation?.cancel()
-            configurationObservation?.cancel()
+            comparisonObservation = nil
+            configurationObservation = nil
             refreshTask?.cancel()
             refreshTask = nil
             inlineLayout.update(changes: [])
@@ -104,8 +103,8 @@ public final class SyntaxEditorComparisonView: UIView {
             displayedContent = nil
             displayedSelection = nil
             needsAppearanceRefresh = true
-            refreshComparison()
             startObservation()
+            refreshComparison()
         }
         viewport.layoutDidComplete()
     }
@@ -172,19 +171,10 @@ public final class SyntaxEditorComparisonView: UIView {
     }
 
     private func startObservation() {
-        let model = model
-        comparisonObservation = withPortableContinuousObservation { [weak self, model] _ in
-            _ = model.contentIdentity
-            _ = model.original.selectedRange
-            _ = model.selectedChangeIndex
+        comparisonObservation = model.observeContent { [weak self] in
             self?.scheduleRefresh()
         }
-        configurationObservation = withPortableContinuousObservation { [weak self, model] _ in
-            _ = model.modified.language
-            _ = model.modified.theme
-            _ = model.modified.fontSizeDelta
-            _ = model.modified.lineWrappingEnabled
-            _ = model.modified.drawsBackground
+        configurationObservation = model.observeDisplay { [weak self] in
             self?.scheduleRefresh(appearanceChanged: true)
         }
     }

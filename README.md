@@ -37,8 +37,6 @@ struct EditorView: View {
 
 Keep one model per document. The editor reads and updates that model; your app handles loading and saving text.
 
-Editors and comparisons prepare observation on first use. You can optionally call `try await SyntaxEditorModel.prepare()` during asynchronous app setup to move runtime lookup off the main actor before it is needed. See [Getting started](Documentation/SyntaxEditorUI.docc/GettingStarted.md) for the preparation contract.
-
 For native UI, pass the same model to `SyntaxEditorView(model:)` or `SyntaxEditorViewController(model:)`. Use `.plainText` for editing without syntax highlighting or code-aware transforms.
 
 To compare a reference with an existing document, create `SyntaxEditorComparisonModel(originalText: referenceText, modified: model)` and display `SyntaxEditorComparison(comparison)` in SwiftUI. Native platforms also provide comparison views and controllers. See [Comparing documents](Documentation/SyntaxEditorUI.docc/ComparingDocuments.md) for presentation, navigation, and saving.

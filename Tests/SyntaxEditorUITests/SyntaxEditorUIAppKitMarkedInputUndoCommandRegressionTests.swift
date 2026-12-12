@@ -1,7 +1,6 @@
 #if canImport(AppKit)
 import Foundation
 import Observation
-import ObservationBridge
 import SwiftUI
 import Testing
 import AppKit
@@ -9,26 +8,18 @@ import AppKit
 @testable import SyntaxEditorUIAppKit
 
 extension SyntaxEditorUITests {
-    @Test("SyntaxEditorView reflects document text replacements on macOS with optional preparation", arguments: [false, true])
+    @Test("SyntaxEditorView reflects document text replacements on macOS")
     @MainActor
-    func syntaxEditorViewMacTextObservation(preparesObservation: Bool) async throws {
-        let preparation = preparesObservation ? Task.detached { try await PortableObservationTracking.prepare() } : nil
+    func syntaxEditorViewMacTextObservation() async {
         let model = SyntaxEditorTestContext(text: "const answer = 42;", language: SyntaxLanguage.javascript)
         let editorView = SyntaxEditorView(testContext: model)
-        guard let delivery = editorView.modelDeliveryForTesting else {
-            Issue.record("Expected SyntaxEditorView to expose its production document delivery")
-            return
-        }
-        let renderedText = await delivery.values {
-            editorView.textView.string
-        }
 
-        #expect(await renderedText.waitUntilValue("const answer = 42;"))
+        #expect(editorView.textView.string == "const answer = 42;")
 
         model.model.replaceText("{\"enabled\":true}")
 
-        #expect(await renderedText.waitUntilValue("{\"enabled\":true}"))
-        try await preparation?.value
+        await editorView.documentObservation?.pendingUpdate?.value
+        #expect(editorView.textView.string == "{\"enabled\":true}")
     }
 
     @Test("SyntaxEditorView clamps macOS selection after whole-document replacement")
@@ -1139,19 +1130,12 @@ extension SyntaxEditorUITests {
             )
         )
 
-        guard let delivery = controller.editorView.modelDeliveryForTesting else {
-            Issue.record("Expected SyntaxEditorViewController to expose its production document delivery")
-            return
-        }
-        let renderedText = await delivery.values {
-            controller.textView.string
-        }
-
-        #expect(await renderedText.waitUntilValue("{}"))
+        #expect(controller.textView.string == "{}")
 
         model.model.replaceText("{\"enabled\":true}")
 
-        #expect(await renderedText.waitUntilValue("{\"enabled\":true}"))
+        await controller.editorView.documentObservation?.pendingUpdate?.value
+        #expect(controller.textView.string == "{\"enabled\":true}")
     }
 
     @Test("SyntaxEditorViewController reflects document text replacements on macOS")
@@ -1160,19 +1144,13 @@ extension SyntaxEditorUITests {
         let model = SyntaxEditorTestContext(text: "const answer = 42;", language: SyntaxLanguage.javascript)
         let controller = SyntaxEditorViewController(testContext: model)
         controller.loadViewIfNeeded()
-        guard let delivery = controller.editorView.modelDeliveryForTesting else {
-            Issue.record("Expected SyntaxEditorViewController to expose its production document delivery")
-            return
-        }
-        let renderedText = await delivery.values {
-            controller.textView.string
-        }
 
-        #expect(await renderedText.waitUntilValue("const answer = 42;"))
+        #expect(controller.textView.string == "const answer = 42;")
 
         model.model.replaceText("{\"enabled\":true}")
 
-        #expect(await renderedText.waitUntilValue("{\"enabled\":true}"))
+        await controller.editorView.documentObservation?.pendingUpdate?.value
+        #expect(controller.textView.string == "{\"enabled\":true}")
     }
 
     @Test("SyntaxEditorViewController does not rerun macOS configuration observation for document changes")
@@ -1181,31 +1159,14 @@ extension SyntaxEditorUITests {
         let model = SyntaxEditorTestContext(text: "const answer = 42;", language: SyntaxLanguage.javascript)
         let controller = SyntaxEditorViewController(testContext: model)
         controller.loadViewIfNeeded()
-        guard let configurationDelivery = controller.editorView.modelConfigurationDeliveryForTesting,
-              let documentDelivery = controller.editorView.modelDeliveryForTesting
-        else {
-            Issue.record("Expected SyntaxEditorViewController to expose its production deliveries")
-            return
-        }
-        let configurationPassCounter = SyntaxEditorObservationPassCounter()
-        let configurationPasses = await configurationDelivery.values {
-            configurationPassCounter.next()
-        }
-        let renderedText = await documentDelivery.values {
-            controller.textView.string
-        }
-
-        #expect(await configurationPasses.waitUntilValue(1))
-
-        model.model.language = SyntaxLanguage.json
-
-        #expect(await configurationPasses.waitUntilValue(2))
+        model.model.language = .json
+        #expect(controller.editorView.configurationObservation?.pendingUpdate != nil)
+        await controller.editorView.configurationObservation?.pendingUpdate?.value
 
         model.model.replaceText("{\"enabled\":true}")
-
-        #expect(await renderedText.waitUntilValue("{\"enabled\":true}"))
-        await syntaxEditorDrainMainActorObservationDelivery(recording: configurationPasses)
-        #expect(configurationPasses.snapshot() == [1, 2])
+        #expect(controller.editorView.configurationObservation?.pendingUpdate == nil)
+        await controller.editorView.documentObservation?.pendingUpdate?.value
+        #expect(controller.editorView.text == "{\"enabled\":true}")
     }
 
     @Test("SyntaxEditorViewController reflects editable and wrapping changes on macOS")
@@ -1214,33 +1175,19 @@ extension SyntaxEditorUITests {
         let model = SyntaxEditorTestContext(text: "body {}", language: SyntaxLanguage.css)
         let controller = SyntaxEditorViewController(testContext: model)
         controller.loadViewIfNeeded()
-        guard let delivery = controller.editorView.modelConfigurationDeliveryForTesting else {
-            Issue.record("Expected SyntaxEditorViewController to expose its production configuration delivery")
-            return
-        }
-        let renderedState = await delivery.values {
-            SyntaxEditorRenderedEditorState(
-                isEditable: controller.textView.isEditable,
-                wrapsLines: controller.scrollView.hasHorizontalScroller == false
-            )
-        }
 
         model.model.isEditable = false
         model.model.lineWrappingEnabled = true
 
-        #expect(
-            await renderedState.waitUntilValue(
-                SyntaxEditorRenderedEditorState(isEditable: false, wrapsLines: true)
-            )
-        )
+        await controller.editorView.configurationObservation?.pendingUpdate?.value
+        #expect(!controller.textView.isEditable)
+        #expect(!controller.scrollView.hasHorizontalScroller)
 
         model.model.lineWrappingEnabled = false
 
-        #expect(
-            await renderedState.waitUntilValue(
-                SyntaxEditorRenderedEditorState(isEditable: false, wrapsLines: false)
-            )
-        )
+        await controller.editorView.configurationObservation?.pendingUpdate?.value
+        #expect(!controller.textView.isEditable)
+        #expect(controller.scrollView.hasHorizontalScroller)
     }
 
     @Test("SyntaxEditorViewController keeps synchronizing after language changes on macOS")

@@ -1,6 +1,5 @@
 #if canImport(AppKit)
 import AppKit
-import ObservationBridge
 import Testing
 @testable import SyntaxEditorModel
 @testable import SyntaxEditorUI
@@ -125,7 +124,7 @@ extension SyntaxEditorUITests {
         let view = fixture.view
         let before = try #require(pendingAnchorVisibleReferenceLine(view))
         // Omit the intermediate delivery to reproduce observation coalescing.
-        view.comparisonDeliveryForTesting?.cancel()
+        view.comparisonObservation = nil
         let replacement = fixture.initialModified + "new final line\n"
         await fixture.gate.hold(original: fixture.original, modified: replacement)
         fixture.comparison.modified.text = replacement
@@ -171,10 +170,7 @@ extension SyntaxEditorUITests {
         defer { fixture.window.orderOut(nil); Task { await fixture.gate.releaseAll() } }
         let view = fixture.view
         let before = try #require(pendingAnchorVisibleReferenceLine(view))
-        let delivery = try #require(view.comparisonDeliveryForTesting)
-        let presentations = await delivery.values { view.model.presentation }
         view.model.presentation = .sideBySide
-        #expect(await presentations.waitUntilValue(.sideBySide))
         await view.waitForPendingComparisonRefreshForTesting()
         let reference = view.originalEditor
         let y = reference.textView.convert(reference.contentView.bounds.origin, from: reference.contentView).y
@@ -183,7 +179,6 @@ extension SyntaxEditorUITests {
         #expect(visible == before)
 
         view.model.presentation = .inline
-        #expect(await presentations.waitUntilValue(.inline))
         await view.waitForPendingComparisonRefreshForTesting()
         layoutPendingAnchorComparison(view)
         #expect(pendingAnchorVisibleReferenceLine(view) == before)
@@ -233,11 +228,10 @@ extension SyntaxEditorUITests {
     @MainActor
     private func holdPendingAnchorEdit(_ fixture: PendingAnchorFixture, replacement: String) async throws {
         await fixture.gate.hold(original: fixture.original, modified: replacement)
-        let editorDelivery = try #require(fixture.view.modifiedEditor.modelDeliveryForTesting)
-        let renderedText = await editorDelivery.values { fixture.view.modifiedEditor.text }
         fixture.comparison.modified.text = replacement
         await fixture.gate.waitUntilSuspended(original: fixture.original, modified: replacement)
-        #expect(await renderedText.waitUntilValue(replacement))
+        await fixture.view.modifiedEditor.documentObservation?.pendingUpdate?.value
+        #expect(fixture.view.modifiedEditor.text == replacement)
         await fixture.view.waitForPendingComparisonRefreshForTesting {
             fixture.view.modifiedLayout.changes.isEmpty && fixture.view.inlineLayout.deletedViews.isEmpty
         }
@@ -247,11 +241,9 @@ extension SyntaxEditorUITests {
     @MainActor
     private func finishPendingAnchorComparison(_ view: SyntaxEditorComparisonView) async throws {
         let comparison = view.model
-        let observation = withPortableContinuousObservation { _ in _ = comparison.changes }
-        defer { observation.cancel() }
-        let results = await observation.values { comparison.changes }
-        let result = try #require(await results.waitUntil { $0 != nil })
-        let changes = try #require(result)
+        await comparison.textObservation?.pendingUpdate?.value
+        await comparison.calculation?.value
+        let changes = try #require(comparison.changes)
         await view.waitForPendingComparisonRefreshForTesting {
             view.modifiedLayout.changes == changes
         }
