@@ -35,6 +35,7 @@ package final class EditorUndoManager: UndoManager {
 
     // Foundation treats registrations during undo as redo actions. A callback
     // can switch documents and start an independent edit before undo returns.
+    private var isReplayingEditorAction = false
     private var pendingEdits: [() -> Void]?
 
     private func registerPendingEdits() {
@@ -75,11 +76,13 @@ package final class EditorUndoManager: UndoManager {
             guard let self, let target else { return }
             self.registerUndo(withTarget: target) { [weak self] target in
                 guard let self, self.pendingEdits == nil else { return }
+                self.isReplayingEditorAction = true
+                defer { self.isReplayingEditorAction = false }
                 apply(target, inverse, edit)
             }
             if !self.isApplyingEdit { self.setActionName("Edit") }
         }
-        if isApplyingEdit, counterpart == nil {
+        if isReplayingEditorAction, counterpart == nil {
             // The remaining group describes the document before this new edit.
             // Its ranges cannot be applied to the new contents.
             if pendingEdits == nil {

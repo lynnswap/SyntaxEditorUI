@@ -178,8 +178,8 @@ final class SyntaxEditorFindCoordinator: NSObject, @MainActor UIFindInteractionD
     }
 
     func shouldReplace(foundTextRange: UITextRange, document: Int?, withText: String) -> Bool {
-        guard isCurrentFindTextRange(foundTextRange) else { return false }
-        guard editorView?.model.isEditable == true,
+        guard let editorView, editorView.lastAppliedDocumentRevision == editorView.model.textRevision,
+              isCurrentFindTextRange(foundTextRange), editorView.model.isEditable,
               let range = nsRange(for: foundTextRange)
         else {
             return false

@@ -214,6 +214,18 @@ extension SyntaxEditorUITests {
         #expect(next.text.isEmpty)
     }
 
+    @Test("App-registered undo actions can edit the document and register redo")
+    @MainActor
+    func clientUndoActionInsertsText() throws {
+        let editor = SyntaxEditorView(model: SyntaxEditorModel(language: .plainText))
+        let manager = try #require(editor.undoManager)
+        manager.registerUndo(withTarget: editor) { $0.insertText("a") }
+        manager.undo()
+        try #require(editor.text == "a")
+        manager.redo()
+        #expect(editor.text.isEmpty)
+    }
+
     @Test("SyntaxEditorView handles iOS candidate alternative text input")
     @MainActor
     func syntaxEditorViewIOSHandlesCandidateAlternativeTextInput() {
