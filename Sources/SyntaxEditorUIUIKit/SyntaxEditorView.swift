@@ -28,7 +28,7 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
     /// To display another model instance, call ``update(model:)``.
     public internal(set) var model: SyntaxEditorModel
 
-    let guardedUndoManager = EditorUndoManager()
+    var guardedUndoManager = EditorUndoManager()
     let textSystem = EditorTextSystem()
     let textContentView = SyntaxEditorView.TextContentView()
     weak var comparisonLayout: SyntaxEditorComparisonTextLayout?

@@ -139,7 +139,8 @@
         commandEngine.invalidateTransientState()
         let change = model.latestTextChange
         // Undo ranges and composition belong to the text this view edited.
-        guardedUndoManager.discardEdits(for: self)
+        guardedUndoManager = guardedUndoManager.discardingEdits(for: self)
+        textView.guardedUndoManager = guardedUndoManager
         if textView.hasMarkedText() { textView.unmarkText() }
         let canApplyIncrementally =
           change.map {

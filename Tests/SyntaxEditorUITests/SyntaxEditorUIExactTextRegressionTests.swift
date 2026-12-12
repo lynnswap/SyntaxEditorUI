@@ -86,6 +86,24 @@ extension SyntaxEditorUITests {
         #expect(model.text == text)
     }
 
+    @Test("Synchronizing a document preserves explicit undo groups")
+    @MainActor
+    func documentChangeDuringUndoGroup() throws {
+        let model = SyntaxEditorModel(text: "abc")
+        let editor = SyntaxEditorView(model: model)
+        #if canImport(UIKit)
+        let manager = try #require(editor.undoManager)
+        #elseif canImport(AppKit)
+        let manager = try #require(editor.textView.undoManager)
+        #endif
+        manager.groupsByEvent = false
+        manager.beginUndoGrouping()
+        model.text = "xyz"
+        editor.synchronizeDocumentForTesting()
+        try #require(manager.groupingLevel == 1)
+        manager.endUndoGrouping()
+    }
+
     @Test("Editor model and text storage preserve normalization-only replacements")
     @MainActor
     func exactUnicodeTextReplacements() async throws {

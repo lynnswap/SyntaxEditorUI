@@ -206,7 +206,9 @@ extension SyntaxEditorUITests {
         undoManager.undo()
         try #require(next.text == "b")
         undoManager.redo()
-        #expect(!next.text.contains("a"))
+        #expect(next.text == "b")
+        editor.undoManager?.undo()
+        #expect(next.text.isEmpty)
     }
 
     @Test("SyntaxEditorView handles iOS candidate alternative text input")

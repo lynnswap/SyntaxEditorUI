@@ -34,7 +34,7 @@
       }
     }
 
-    let guardedUndoManager = EditorUndoManager()
+    var guardedUndoManager = EditorUndoManager()
     let textSystem: EditorTextSystem
     let textView: SyntaxEditorTextInputView
     let textStorage: NSTextStorage
@@ -163,7 +163,8 @@
       guard model !== nextModel else { return }
 
       cancelModelObservations()
-      guardedUndoManager.discardEdits(for: self)
+      guardedUndoManager = guardedUndoManager.discardingEdits(for: self)
+      textView.guardedUndoManager = guardedUndoManager
       commandEngine.invalidateTransientState()
       clearHighlightCache()
       model = nextModel
