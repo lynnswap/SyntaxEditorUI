@@ -12,21 +12,14 @@ extension SyntaxEditorView {
     /// Applies the model's current state now instead of waiting for
     /// observation delivery.
     func synchronizeDocumentForTesting() {
-        applyObservedConfiguration(
-            language: model.language,
-            isEditable: model.isEditable,
-            lineWrappingEnabled: model.lineWrappingEnabled,
-            theme: model.theme,
-            drawsBackground: model.drawsBackground,
-            fontSizeDelta: model.fontSizeDelta
-        )
-        applyObservedModelChange(forceTextUpdate: !text.utf16.elementsEqual(model.text.utf16))
+        applyObservedConfiguration()
+        applyObservedModelChange()
         applyObservedSelection(model.selectedRange)
     }
 
-    var modelDeliveryForTesting: PortableObservationTracking.Token? { modelObservation }
+    var modelDeliveryForTesting: PortableObservationTracking.Token? { modelObservation?.document }
 
-    var modelConfigurationDeliveryForTesting: PortableObservationTracking.Token? { modelConfigurationObservation }
+    var modelConfigurationDeliveryForTesting: PortableObservationTracking.Token? { modelObservation?.configuration }
 
     var renderedTextContentFrameForTesting: CGRect {
         textContentView.frame

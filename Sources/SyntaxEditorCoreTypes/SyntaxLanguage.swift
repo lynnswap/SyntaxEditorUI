@@ -90,10 +90,6 @@ public enum SyntaxLanguage: String, Sendable, CaseIterable, Identifiable {
 }
 
 extension SyntaxLanguage {
-    package var syntaxHighlightCacheKey: String {
-        identifier
-    }
-
     package static var syntaxHighlightedCases: [SyntaxLanguage] {
         allCases.filter(\.supportsSyntaxHighlighting)
     }

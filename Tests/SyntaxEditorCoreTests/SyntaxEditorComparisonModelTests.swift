@@ -86,6 +86,7 @@ struct SyntaxEditorComparisonModelTests {
         document.fontSizeDelta = 3
         document.language = .swift
         document.lineWrappingEnabled = true
+        #expect(model.original.language == .swift)
         #expect(await values.waitUntilValue(true))
         #expect(model.changes == changes)
         #expect(model.changeCount == 1)

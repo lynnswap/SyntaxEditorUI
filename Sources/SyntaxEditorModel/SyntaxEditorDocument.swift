@@ -28,7 +28,13 @@ public final class SyntaxEditorModel {
         try await PortableObservationTracking.prepare()
     }
 
-    private var textStorage: String
+    private let display: DisplaySettings
+    private struct Contents {
+        let text: String
+        let change: SyntaxEditorTextChange?
+    }
+
+    private var contents: Contents
     private var selectedRangeStorage: NSRange
 
     /// The current document contents.
@@ -38,11 +44,7 @@ public final class SyntaxEditorModel {
     /// Use ``replaceText(_:selectedRange:)`` to choose a new selection at the
     /// same time.
     public var text: String {
-        get {
-            // Revisions also distinguish canonically equivalent source strings.
-            _ = textRevision
-            return textStorage
-        }
+        get { contents.text }
         set {
             replaceText(newValue)
         }
@@ -51,7 +53,10 @@ public final class SyntaxEditorModel {
     /// The language used for highlighting and code-aware editing.
     ///
     /// Changing the language leaves ``text`` and ``textRevision`` unchanged.
-    public var language: SyntaxLanguage
+    public var language: SyntaxLanguage {
+        get { display.language }
+        set { display.language = newValue }
+    }
     /// The current selection, measured in UTF-16 code units.
     ///
     /// A zero-length range represents the insertion point. Assignments are
@@ -63,7 +68,7 @@ public final class SyntaxEditorModel {
         set {
             selectedRangeStorage = SyntaxEditorRangeUtilities.clampedRange(
                 newValue,
-                utf16Length: textStorage.utf16.count
+                utf16Length: contents.text.utf16.count
             )
         }
     }
@@ -73,30 +78,42 @@ public final class SyntaxEditorModel {
     /// Your app can still replace ``text`` programmatically when this is `false`.
     public var isEditable: Bool
     /// Whether lines wrap to the available editor width.
-    public var lineWrappingEnabled: Bool
+    public var lineWrappingEnabled: Bool {
+        get { display.lineWrappingEnabled }
+        set { display.lineWrappingEnabled = newValue }
+    }
     /// The colors and base font used to render the editor.
-    public var theme: SyntaxEditorTheme
+    public var theme: SyntaxEditorTheme {
+        get { display.theme }
+        set { display.theme = newValue }
+    }
     /// Whether the editor fills its background with the theme's background color.
     ///
     /// Set this to `false` when the surrounding view supplies the background.
     /// Syntax colors and editor decorations remain enabled.
-    public var drawsBackground: Bool
+    public var drawsBackground: Bool {
+        get { display.drawsBackground }
+        set { display.drawsBackground = newValue }
+    }
     /// The point-size adjustment added to the theme's font sizes.
     ///
     /// Zero uses the theme's sizes. Rendering clamps the resulting sizes to
     /// 4 through 64 points; assigning this property does not clamp its stored value.
-    public var fontSizeDelta: Int
+    public var fontSizeDelta: Int {
+        get { display.fontSizeDelta }
+        set { display.fontSizeDelta = newValue }
+    }
     /// The revision number of the model's committed text changes.
     ///
     /// This starts at zero and advances once per committed change. Changing
     /// selection or editor configuration does not advance it.
-    public private(set) var textRevision: Int
+    public var textRevision: Int { latestTextChange?.textRevision ?? 0 }
     /// The most recent committed text change, or `nil` before the first change.
     ///
     /// Selection-only and configuration changes leave this value unchanged.
     /// This property holds only the latest change; use ``text`` when you need
     /// the complete current contents.
-    public private(set) var latestTextChange: SyntaxEditorTextChange?
+    public var latestTextChange: SyntaxEditorTextChange? { contents.change }
 
     /// Creates a model with initial contents and editor configuration.
     ///
@@ -122,19 +139,26 @@ public final class SyntaxEditorModel {
         drawsBackground: Bool = true,
         fontSizeDelta: Int = 0
     ) {
-        self.textStorage = text
-        self.language = language
+        self.contents = Contents(text: text, change: nil)
+        self.display = DisplaySettings(
+            language: language,
+            lineWrappingEnabled: lineWrappingEnabled,
+            theme: theme,
+            drawsBackground: drawsBackground,
+            fontSizeDelta: fontSizeDelta
+        )
         self.selectedRangeStorage = SyntaxEditorRangeUtilities.clampedRange(
             selectedRange,
             utf16Length: text.utf16.count
         )
         self.isEditable = isEditable
-        self.lineWrappingEnabled = lineWrappingEnabled
-        self.theme = theme
-        self.drawsBackground = drawsBackground
-        self.fontSizeDelta = fontSizeDelta
-        self.textRevision = 0
-        self.latestTextChange = nil
+    }
+
+    init(referenceText: String, sharingDisplayWith modified: SyntaxEditorModel) {
+        self.contents = Contents(text: referenceText, change: nil)
+        self.selectedRangeStorage = NSRange(location: 0, length: 0)
+        self.display = modified.display
+        self.isEditable = false
     }
 
     /// Replaces the document text and optionally its selection.
@@ -156,13 +180,13 @@ public final class SyntaxEditorModel {
         selectedRange: NSRange? = nil
     ) -> SyntaxEditorTextChange? {
         let nextSelectedRange = selectedRange ?? selectedRangeStorage
-        guard !textStorage.utf16.elementsEqual(text.utf16) else {
+        guard !contents.text.utf16.elementsEqual(text.utf16) else {
             self.selectedRange = nextSelectedRange
             return nil
         }
 
         let replacement = SyntaxEditorTextChange.Replacement(
-            range: NSRange(location: 0, length: textStorage.utf16.count),
+            range: NSRange(location: 0, length: contents.text.utf16.count),
             replacement: text
         )
         return commit(
@@ -227,6 +251,12 @@ public final class SyntaxEditorModel {
         theme.resolved(for: language).base.font.size
     }
 
+    package func incrementalChange(since revision: Int) -> SyntaxEditorTextChange? {
+        guard let latestTextChange, latestTextChange.kind == .incremental,
+              revision == latestTextChange.textRevision - 1 else { return nil }
+        return latestTextChange
+    }
+
     /// Records the text already produced by the native text storage.
     @discardableResult
     package func commit(
@@ -234,16 +264,76 @@ public final class SyntaxEditorModel {
         resultingText: String,
         kind: SyntaxEditorTextChange.Kind = .incremental
     ) -> SyntaxEditorTextChange {
-        textStorage = resultingText
-        selectedRange = edit.selectedRange
-        textRevision += 1
+        let selection = SyntaxEditorRangeUtilities.clampedRange(
+            edit.selectedRange, utf16Length: resultingText.utf16.count
+        )
         let change = SyntaxEditorTextChange(
-            textRevision: textRevision,
+            textRevision: textRevision + 1,
             replacements: edit.replacements,
-            selectedRange: selectedRangeStorage,
+            selectedRange: selection,
             kind: kind
         )
-        latestTextChange = change
+        contents = Contents(text: resultingText, change: change)
+        selectedRangeStorage = selection
         return change
+    }
+}
+
+@MainActor
+@Observable
+private final class DisplaySettings {
+    var language: SyntaxLanguage
+    var lineWrappingEnabled: Bool
+    var theme: SyntaxEditorTheme
+    var drawsBackground: Bool
+    var fontSizeDelta: Int
+
+    init(
+        language: SyntaxLanguage,
+        lineWrappingEnabled: Bool,
+        theme: SyntaxEditorTheme,
+        drawsBackground: Bool,
+        fontSizeDelta: Int
+    ) {
+        self.language = language
+        self.lineWrappingEnabled = lineWrappingEnabled
+        self.theme = theme
+        self.drawsBackground = drawsBackground
+        self.fontSizeDelta = fontSizeDelta
+    }
+}
+
+@MainActor
+package struct EditorModelObservation {
+    package let configuration: PortableObservationTracking.Token
+    package let document: PortableObservationTracking.Token
+
+    package init(
+        configure: @escaping @MainActor (_ initial: Bool) -> Void,
+        updateDocument: @escaping @MainActor (_ initial: Bool) -> Void
+    ) {
+        configuration = Self.observe(configure)
+        document = Self.observe(updateDocument)
+    }
+
+    package func cancel() {
+        configuration.cancel()
+        document.cancel()
+    }
+
+    private static func observe(
+        _ apply: @escaping @MainActor (Bool) -> Void
+    ) -> PortableObservationTracking.Token {
+        // Rebinding is synchronous even if the observation runtime defers its first pass.
+        var initial = true
+        let token = withPortableContinuousObservation { _ in
+            apply(initial)
+            initial = false
+        }
+        if initial {
+            apply(true)
+            initial = false
+        }
+        return token
     }
 }

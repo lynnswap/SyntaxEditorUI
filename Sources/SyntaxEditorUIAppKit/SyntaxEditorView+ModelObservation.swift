@@ -1,6 +1,5 @@
 #if canImport(AppKit)
   import AppKit
-  import ObservationBridge
   import SyntaxEditorCore
   import SyntaxEditorUICommon
 
@@ -14,11 +13,9 @@
     public var text: String {
       get { textView.string }
       set {
-        guard let change = model.replaceText(newValue, selectedRange: selectedRange) else {
-          updateTypingAttributes()
-          return
-        }
-        applyObservedModelChange(forceTextUpdate: true, observedRevision: change.textRevision)
+        model.text = newValue
+        applyObservedModelChange()
+        applyObservedSelection(model.selectedRange)
       }
     }
 
@@ -48,70 +45,25 @@
       }
     }
 
-    func startModelObservation(
-      schedulesInitialHighlight: Bool = true,
-      skipsInitialModelDelivery: Bool = false
-    ) {
-      let model = model
-      modelConfigurationObservation = withPortableContinuousObservation {
-        [weak self, model] event in
-        guard let self else { return }
-
-        let language = model.language
-        let isEditable = model.isEditable
-        let lineWrappingEnabled = model.lineWrappingEnabled
-        let theme = model.theme
-        let drawsBackground = model.drawsBackground
-        let fontSizeDelta = model.fontSizeDelta
-
-        self.applyObservedConfiguration(
-          language: language,
-          isEditable: isEditable,
-          lineWrappingEnabled: lineWrappingEnabled,
-          theme: theme,
-          drawsBackground: drawsBackground,
-          fontSizeDelta: fontSizeDelta,
-          forceLanguageRefresh: event.kind == .initial,
-          schedulesHighlight: event.kind != .initial || schedulesInitialHighlight
-        )
-      }
-
-      modelObservation = withPortableContinuousObservation { [weak self, model] event in
-        guard let self else { return }
-
-        _ = model.text
-        let revision = model.textRevision
-        _ = model.selectedRange
-
-        guard !(skipsInitialModelDelivery && event.kind == .initial) else { return }
-        self.applyObservedModelChange(
-          forceTextUpdate: event.kind == .initial,
-          observedRevision: revision
-        )
-        self.applyObservedSelection(model.selectedRange)
-      }
-    }
-
-    func cancelModelObservations() {
-      modelConfigurationObservation?.cancel()
-      modelConfigurationObservation = nil
-      modelObservation?.cancel()
-      modelObservation = nil
-    }
-
-    func synchronizeReboundModel() {
-      applyObservedConfiguration(
-        language: model.language,
-        isEditable: model.isEditable,
-        lineWrappingEnabled: model.lineWrappingEnabled,
-        theme: model.theme,
-        drawsBackground: model.drawsBackground,
-        fontSizeDelta: model.fontSizeDelta,
-        forceLanguageRefresh: true,
-        schedulesHighlight: false
+    func startModelObservation() {
+      let document = model
+      let observation = EditorModelObservation(
+        configure: { [weak self] initial in
+          guard let self, self.model === document else { return }
+          self.applyObservedConfiguration(schedulesHighlight: !initial)
+        },
+        updateDocument: { [weak self] initial in
+          guard let self, self.model === document else { return }
+          self.applyObservedModelChange(forceTextUpdate: initial)
+          self.applyObservedSelection(self.model.selectedRange)
+        }
       )
-      applyObservedModelChange(forceTextUpdate: true, observedRevision: model.textRevision)
-      applyObservedSelection(model.selectedRange)
+      // Initial delivery can switch documents from a native selection callback.
+      guard model === document else {
+        observation.cancel()
+        return
+      }
+      modelObservation = observation
     }
 
     // Observation can deliver a programmatic change after the next input event.
@@ -121,10 +73,8 @@
       applyObservedSelection(model.selectedRange)
     }
 
-    func applyObservedModelChange(
-      forceTextUpdate: Bool = false, observedRevision: Int? = nil
-    ) {
-      let revision = observedRevision ?? model.textRevision
+    func applyObservedModelChange(forceTextUpdate: Bool = false) {
+      let revision = model.textRevision
       guard forceTextUpdate || revision != lastAppliedDocumentRevision else { return }
 
       isApplyingModel = true
@@ -135,36 +85,20 @@
       let text = model.text
       var highlightMutation: SyntaxEditorTextChange.Replacement?
       commandEngine.invalidateTransientState()
-      let change = model.latestTextChange
       // Undo ranges and composition belong to the text this view edited.
       guardedUndoManager.discardEdits(
-        for: self, replacingDocument: change?.kind == .wholeDocumentReplacement
+        for: self, replacingDocument: forceTextUpdate || model.latestTextChange?.kind == .wholeDocumentReplacement
       )
       if textView.hasMarkedText() { textView.unmarkText() }
-      let canApplyIncrementally =
-        change.map {
-          $0.textRevision == revision
-            && $0.kind == .incremental
-            && !forceTextUpdate
-            && lastAppliedDocumentRevision == revision - 1
-        } ?? false
-      let didApplyIncrementally =
-        if canApplyIncrementally, let change {
-          applyStorageTextEdits(change.replacements)
-        } else {
-          false
-        }
-      if didApplyIncrementally {
-        highlightMutation = change?.incrementalReplacement
+      if !forceTextUpdate,
+        let edit = model.incrementalChange(since: lastAppliedDocumentRevision),
+        applyStorageTextEdits(edit.replacements)
+      {
+        highlightMutation = edit.incrementalReplacement
       } else {
         replaceEntireStorageText(text)
       }
-      if let change,
-        !(change.kind == .wholeDocumentReplacement
-          && change.selectedRange == NSRange(location: 0, length: 0))
-      {
-        textView.setSelectedRange(change.selectedRange)
-      }
+      textView.setSelectedRange(model.selectedRange)
       updateTypingAttributes()
       prepareSyntaxHighlightRenderingForPendingTextChange(
         mutation: highlightMutation,
@@ -190,16 +124,13 @@
       textView.setSelectedRange(clamped)
     }
 
-    func applyObservedConfiguration(
-      language: SyntaxLanguage,
-      isEditable: Bool,
-      lineWrappingEnabled: Bool,
-      theme: SyntaxEditorTheme,
-      drawsBackground: Bool,
-      fontSizeDelta: Int,
-      forceLanguageRefresh: Bool = false,
-      schedulesHighlight: Bool = true
-    ) {
+    func applyObservedConfiguration(schedulesHighlight: Bool = true) {
+      let language = model.language
+      let theme = model.theme
+      let fontSizeDelta = model.fontSizeDelta
+      let lineWrappingEnabled = model.lineWrappingEnabled
+      let drawsBackground = model.drawsBackground
+      let isEditable = model.isEditable
       let previousTheme = lastAppliedTheme
       let themeChanged = previousTheme.map { $0 != theme } ?? true
       let fontSizeDeltaChanged = lastAppliedFontSizeDelta != fontSizeDelta
@@ -251,9 +182,8 @@
 
       applyLineWrappingConfiguration(lineWrappingEnabled: lineWrappingEnabled)
 
-      let languageChanged =
-        forceLanguageRefresh || lastAppliedLanguageIdentifier != language.syntaxHighlightCacheKey
-      lastAppliedLanguageIdentifier = language.syntaxHighlightCacheKey
+      let languageChanged = lastAppliedLanguage != language
+      lastAppliedLanguage = language
 
       if languageChanged && schedulesHighlight {
         scheduleHighlight(

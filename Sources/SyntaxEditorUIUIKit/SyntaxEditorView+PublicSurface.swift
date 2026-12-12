@@ -1,5 +1,4 @@
 #if canImport(UIKit)
-import ObservationBridge
 import SyntaxEditorCore
 import SyntaxEditorUICommon
 import UIKit
@@ -67,7 +66,9 @@ extension SyntaxEditorView {
             storage.string
         }
         set {
-            replaceDocumentText(newValue)
+            model.text = newValue
+            applyObservedModelChange()
+            applyObservedSelection(model.selectedRange)
         }
     }
 
@@ -120,14 +121,10 @@ extension SyntaxEditorView {
     public func update(model nextModel: SyntaxEditorModel) {
         guard model !== nextModel else { return }
 
-        cancelModelObservations()
-        guardedUndoManager.discardEdits(for: self, replacingDocument: true)
-        commandEngine.invalidateTransientState()
+        modelObservation?.cancel()
         clearHighlightCache()
         model = nextModel
-        synchronizeReboundModel()
-        refreshKeyboardAccessoryState()
-        startModelObservation(schedulesInitialHighlight: false, skipsInitialModelDelivery: true)
+        startModelObservation()
     }
 
     /// The editor's undo manager for user text edits.

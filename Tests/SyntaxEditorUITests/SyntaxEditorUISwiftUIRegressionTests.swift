@@ -62,12 +62,24 @@ extension SyntaxEditorUITests {
 #endif
     }
 
-    @Test("SyntaxEditorView clears undo state for observed whole document replacements")
+    @Test("Assigning unchanged text preserves a pending model selection")
     @MainActor
-    func syntaxEditorViewClearsUndoStateForObservedWholeDocumentReplacements() throws {
+    func unchangedTextPreservesPendingSelection() {
+        let model = SyntaxEditorModel(text: "abc")
+        let editor = SyntaxEditorView(model: model)
+        let selection = NSRange(location: 1, length: 2)
+        model.selectedRange = selection
+        editor.text = "abc"
+        #expect(model.selectedRange == selection)
+        #expect(editor.selectedRange == selection)
+    }
+
+    @Test("Whole-document replacements discard obsolete undo actions", arguments: [false, true])
+    @MainActor
+    func wholeDocumentReplacementClearsUndo(throughView: Bool) throws {
         let source = "abc"
         let editedSource = "\(source)!"
-        let replacementText = editedSource
+        let replacementText = "x"
         let model = SyntaxEditorTestContext(text: source, language: SyntaxLanguage.swift)
 
 #if canImport(UIKit)
@@ -79,13 +91,6 @@ extension SyntaxEditorUITests {
 
         #expect(model.model.text == editedSource)
         #expect(undoManager.canUndo)
-
-        model.model.replaceText("x")
-        model.model.replaceText(replacementText)
-        editorView.synchronizeDocumentForTesting()
-
-        #expect(editorView.text == replacementText)
-        #expect(!undoManager.canUndo)
 #elseif canImport(AppKit)
         let editorView = SyntaxEditorView(testContext: model)
         let undoManager = try #require(editorView.textView.undoManager)
@@ -96,14 +101,16 @@ extension SyntaxEditorUITests {
 
         #expect(model.model.text == editedSource)
         #expect(undoManager.canUndo)
-
-        model.model.replaceText("x")
-        model.model.replaceText(replacementText)
-        editorView.synchronizeDocumentForTesting()
-
-        #expect(editorView.textView.string == replacementText)
-        #expect(!undoManager.canUndo)
 #endif
+        if throughView {
+            editorView.text = replacementText
+        } else {
+            model.model.replaceText(replacementText)
+            model.model.replaceText(editedSource)
+            editorView.synchronizeDocumentForTesting()
+        }
+        #expect(editorView.text == (throughView ? replacementText : editedSource))
+        #expect(!undoManager.canUndo)
     }
 
     @Test("SyntaxEditorView requests a full highlight when rebinding to an edited document")

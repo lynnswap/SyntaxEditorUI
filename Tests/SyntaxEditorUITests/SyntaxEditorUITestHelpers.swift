@@ -917,8 +917,10 @@ final class SyntaxEditorUITestInputDelegate: NSObject, UITextInputDelegate {
     var textWillChangeHandler: (() -> Void)?
     var textWillChangeCount = 0
     var textDidChangeCount = 0
+    var selectionWillChangeHandler: (() -> Void)?
     var selectionWillChangeCount = 0
     var selectionDidChangeCount = 0
+    var selectionDidChangeHandler: (() -> Void)?
     var textDidChangeHandler: (((any UITextInput)?) -> Void)?
 
     func textWillChange(_ textInput: (any UITextInput)?) {
@@ -933,10 +935,12 @@ final class SyntaxEditorUITestInputDelegate: NSObject, UITextInputDelegate {
 
     func selectionWillChange(_ textInput: (any UITextInput)?) {
         selectionWillChangeCount += 1
+        selectionWillChangeHandler?()
     }
 
     func selectionDidChange(_ textInput: (any UITextInput)?) {
         selectionDidChangeCount += 1
+        selectionDidChangeHandler?()
     }
 
     @available(iOS 18.4, *)

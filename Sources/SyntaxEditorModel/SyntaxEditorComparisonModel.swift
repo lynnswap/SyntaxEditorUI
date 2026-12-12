@@ -65,6 +65,22 @@ public final class SyntaxEditorComparisonModel {
         return result.changes
     }
 
+    package struct ContentIdentity: Equatable {
+        let originalRevision: Int
+        let modifiedRevision: Int
+        let isReady: Bool
+        package let presentation: Presentation
+    }
+
+    package var contentIdentity: ContentIdentity {
+        ContentIdentity(
+            originalRevision: original.textRevision,
+            modifiedRevision: modified.textRevision,
+            isReady: changes != nil,
+            presentation: presentation
+        )
+    }
+
     private struct Result {
         let originalRevision: Int
         let modifiedRevision: Int
@@ -73,10 +89,8 @@ public final class SyntaxEditorComparisonModel {
 
     private var result: Result?
     private var selection: Int?
-    @ObservationIgnored private var generation = 0
     @ObservationIgnored private(set) var calculation: Task<Void, Never>?
     @ObservationIgnored private var textObservation: PortableObservationTracking.Token?
-    @ObservationIgnored private var configurationObservation: PortableObservationTracking.Token?
     @ObservationIgnored private let compare: @Sendable (String, String) async throws -> [EditorComparisonEngine.Change]
 
     /// Creates a comparison with an app-owned modified document.
@@ -109,16 +123,9 @@ public final class SyntaxEditorComparisonModel {
         self.modified = modified
         self.presentation = presentation
         self.compare = compare
-        let original = SyntaxEditorModel(text: originalText, language: modified.language, isEditable: false)
+        let original = SyntaxEditorModel(referenceText: originalText, sharingDisplayWith: modified)
         self.original = original
 
-        configurationObservation = withPortableContinuousObservation { [modified, original] _ in
-            original.language = modified.language
-            original.theme = modified.theme
-            original.fontSizeDelta = modified.fontSizeDelta
-            original.lineWrappingEnabled = modified.lineWrappingEnabled
-            original.drawsBackground = modified.drawsBackground
-        }
         textObservation = withPortableContinuousObservation { [weak self, original, modified] _ in
             let originalRevision = original.textRevision
             let modifiedRevision = modified.textRevision
@@ -192,8 +199,6 @@ public final class SyntaxEditorComparisonModel {
         modifiedRevision: Int
     ) {
         calculation?.cancel()
-        generation += 1
-        let generation = generation
         let compare = compare
         result = nil
         selection = nil
@@ -204,7 +209,6 @@ public final class SyntaxEditorComparisonModel {
             guard let changes = try? await compare(originalText, modifiedText),
                   !Task.isCancelled,
                   let self,
-                  self.generation == generation,
                   self.original.textRevision == originalRevision,
                   self.modified.textRevision == modifiedRevision
             else { return }
