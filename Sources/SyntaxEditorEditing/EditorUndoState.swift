@@ -35,12 +35,12 @@ package final class EditorUndoManager: UndoManager {
 
     // Foundation treats registrations during undo as redo actions. A callback
     // can switch documents and start an independent edit before undo returns.
-    private var pendingEdits: [() -> Void] = []
+    private var pendingEdits: [() -> Void]?
 
     private func registerPendingEdits() {
-        guard !isApplyingEdit, !pendingEdits.isEmpty else { return }
-        let edits = pendingEdits
-        pendingEdits.removeAll()
+        guard !isApplyingEdit, let edits = pendingEdits else { return }
+        pendingEdits = nil
+        guard !edits.isEmpty else { return }
         let opensGroup = !groupsByEvent && groupingLevel == 0
         if opensGroup { beginUndoGrouping() }
         for register in edits { register() }
@@ -48,7 +48,7 @@ package final class EditorUndoManager: UndoManager {
     }
 
     package func discardEdits(for editor: AnyObject, replacingDocument: Bool) {
-        pendingEdits.removeAll()
+        pendingEdits = isApplyingEdit ? [] : nil
         // removeAllActions() also closes groups and enables registration.
         if !replacingDocument || isApplyingEdit || groupingLevel > (groupsByEvent ? 1 : 0) || !isUndoRegistrationEnabled {
             removeAllActions(withTarget: editor)
@@ -73,13 +73,19 @@ package final class EditorUndoManager: UndoManager {
         guard inverse != edit, isUndoRegistrationEnabled else { return }
         let register = { [weak self, weak target] in
             guard let self, let target else { return }
-            self.registerUndo(withTarget: target) { target in
+            self.registerUndo(withTarget: target) { [weak self] target in
+                guard let self, self.pendingEdits == nil else { return }
                 apply(target, inverse, edit)
             }
             if !self.isApplyingEdit { self.setActionName("Edit") }
         }
         if isApplyingEdit, counterpart == nil {
-            pendingEdits.append(register)
+            // The remaining group describes the document before this new edit.
+            // Its ranges cannot be applied to the new contents.
+            if pendingEdits == nil {
+                discardEdits(for: target, replacingDocument: false)
+            }
+            pendingEdits?.append(register)
         } else {
             register()
         }

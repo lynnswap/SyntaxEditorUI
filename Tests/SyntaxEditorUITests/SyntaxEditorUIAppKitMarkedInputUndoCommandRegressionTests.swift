@@ -99,6 +99,33 @@ extension SyntaxEditorUITests {
         #expect(editor.textView.undoManager?.canUndo == false)
     }
 
+    @Test("New input during grouped undo invalidates the remaining ranges")
+    @MainActor
+    func inputDuringGroupedUndo() throws {
+        let editor = SyntaxEditorView(model: SyntaxEditorModel(language: .plainText))
+        let manager = try #require(editor.textView.undoManager)
+        manager.groupsByEvent = false
+        manager.beginUndoGrouping()
+        editor.textView.insertText("a", replacementRange: editor.selectedRange)
+        editor.textView.insertText("b", replacementRange: editor.selectedRange)
+        manager.endUndoGrouping()
+
+        let recorder = SyntaxEditorNotificationRecorder()
+        NotificationCenter.default.addObserver(
+            recorder, selector: #selector(SyntaxEditorNotificationRecorder.record(_:)),
+            name: NSText.didChangeNotification, object: editor.textView
+        )
+        defer { NotificationCenter.default.removeObserver(recorder) }
+        recorder.onChange = {
+            recorder.onChange = nil
+            editor.textView.insertText("x", replacementRange: editor.selectedRange)
+        }
+        manager.undo()
+        try #require(editor.text == "ax")
+        manager.undo()
+        #expect(editor.text == "a")
+    }
+
     @Test("SyntaxEditorView syncs macOS multi-range replacements from the final text")
     @MainActor
     func syntaxEditorViewMacMultiRangeReplacementSyncsFinalText() async {
