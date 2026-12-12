@@ -8,18 +8,9 @@ import UIKit
 import AppKit
 #endif
 
-@MainActor
-package struct TextRangeConverter {
-    private let textContentStorage: NSTextContentStorage
-    private let utf16Length: Int
-
-    package init(textContentStorage: NSTextContentStorage, utf16Length: Int) {
-        self.textContentStorage = textContentStorage
-        self.utf16Length = max(0, utf16Length)
-    }
-
+extension EditorTextSystem {
     package func textLocation(forUTF16Offset offset: Int) -> NSTextLocation? {
-        let clampedOffset = min(max(0, offset), utf16Length)
+        let clampedOffset = min(max(0, offset), textStorage.length)
         return textContentStorage.location(
             textContentStorage.documentRange.location,
             offsetBy: clampedOffset
@@ -34,9 +25,10 @@ package struct TextRangeConverter {
     }
 
     package func textRange(forUTF16Range range: NSRange) -> NSTextRange? {
-        let clampedRange = SyntaxEditorRangeUtilities.clampedRange(range, utf16Length: utf16Length)
-        guard let startLocation = textLocation(forUTF16Offset: clampedRange.location),
-              let endLocation = textLocation(forUTF16Offset: clampedRange.location + clampedRange.length)
+        let clampedRange = SyntaxEditorRangeUtilities.clampedRange(range, utf16Length: textStorage.length)
+        let start = textContentStorage.documentRange.location
+        guard let startLocation = textContentStorage.location(start, offsetBy: clampedRange.location),
+              let endLocation = textContentStorage.location(startLocation, offsetBy: clampedRange.length)
         else {
             return nil
         }
@@ -53,9 +45,7 @@ package struct TextRangeConverter {
     }
 
     package func utf16Range(for layoutFragment: NSTextLayoutFragment) -> NSRange {
-        let location = utf16Offset(for: layoutFragment.rangeInElement.location)
-        let endLocation = utf16Offset(for: layoutFragment.rangeInElement.endLocation)
-        return NSRange(location: location, length: max(0, endLocation - location))
+        utf16Range(for: layoutFragment.rangeInElement)
     }
 }
 #endif

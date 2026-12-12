@@ -60,7 +60,7 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
     var preservedTextInteractionHorizontalOffset: CGFloat?
     var preservedTextInteractionOffsetSuppressesDirectScrolls = false
     var textInteractionHorizontalOffsetLockGeneration = 0
-    var lineMetrics = DocumentLineMetrics(tabWidth: SyntaxEditorView.estimatedTabColumnWidth)
+    var lineMetrics = LineMetricsIndex(tabWidth: SyntaxEditorView.estimatedTabColumnWidth)
     var lastAppliedDocumentRevision = 0
     var isLayingOutText = false
     var needsTextRelayout = false

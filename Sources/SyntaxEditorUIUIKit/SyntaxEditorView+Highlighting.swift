@@ -32,21 +32,20 @@ extension SyntaxEditorView: HighlightRequestCoordinatorClient {
         in textLayoutFragment: NSTextLayoutFragment,
         using textLayoutManager: NSTextLayoutManager
     ) {
-        let fragmentRange = textRange(for: textLayoutFragment)
+        let fragmentRange = textSystem.utf16Range(for: textLayoutFragment)
         guard fragmentRange.length > 0 else { return }
 
-        guard let targetTextRange = textRange(forUTF16Range: fragmentRange) else { return }
         if let baseForeground = typingAttributes[.foregroundColor] as? UIColor {
             textLayoutManager.addRenderingAttribute(
                 .foregroundColor,
                 value: baseForeground,
-                for: targetTextRange
+                for: textLayoutFragment.rangeInElement
             )
         }
 
         let resolvedRuns = highlightStyleStore.resolveVisibleRuns(in: fragmentRange)
         for colorRun in resolvedRuns.colorRuns {
-            guard let textRange = textRange(forUTF16Range: colorRun.range) else { continue }
+            guard let textRange = textSystem.textRange(forUTF16Range: colorRun.range) else { continue }
             textLayoutManager.addRenderingAttribute(
                 .foregroundColor,
                 value: colorRun.color,
@@ -55,7 +54,7 @@ extension SyntaxEditorView: HighlightRequestCoordinatorClient {
         }
 
         for fontRun in resolvedRuns.fontRuns {
-            guard let textRange = textRange(forUTF16Range: fontRun.range) else { continue }
+            guard let textRange = textSystem.textRange(forUTF16Range: fontRun.range) else { continue }
             textLayoutManager.addRenderingAttribute(
                 .font,
                 value: fontRun.font,
@@ -123,7 +122,7 @@ extension SyntaxEditorView: HighlightRequestCoordinatorClient {
         let language = language ?? model.language
         let revision = revision ?? model.textRevision
 
-        TextEditingTransaction.perform(on: textContentStorage) { storage in
+        textSystem.performEditingTransaction { storage in
             storage.addAttribute(.font, value: baseFont, range: fullRange)
         }
         var didRecomputeSyntaxFontRuns = false
@@ -177,7 +176,7 @@ extension SyntaxEditorView: HighlightRequestCoordinatorClient {
         highlightStyleStore.updateBaseForeground(nextBaseForeground, textLength: storage.length)
         let fullRange = NSRange(location: 0, length: storage.length)
         if fullRange.length > 0 {
-            TextEditingTransaction.perform(on: textContentStorage) { storage in
+            textSystem.performEditingTransaction { storage in
                 storage.addAttribute(.foregroundColor, value: nextBaseForeground, range: fullRange)
             }
             invalidateSyntaxRenderingAttributes(for: [fullRange])
@@ -448,7 +447,7 @@ extension SyntaxEditorView: HighlightRequestCoordinatorClient {
                 refreshRange: targetRange
             )
         } else {
-            TextEditingTransaction.perform(on: textContentStorage) { storage in
+            textSystem.performEditingTransaction { storage in
                 storage.addAttributes(baseAttributes(), range: targetRange)
             }
             setNeedsDisplayForVisibleTextFragments()
@@ -467,7 +466,7 @@ extension SyntaxEditorView: HighlightRequestCoordinatorClient {
         let targetRange = SyntaxEditorRangeUtilities.clampedRange(markedRange, utf16Length: textLength)
         guard targetRange.length > 0 else { return }
 
-        TextEditingTransaction.perform(on: textContentStorage) { storage in
+        textSystem.performEditingTransaction { storage in
             storage.addAttributes(markedTextAttributes(), range: targetRange)
         }
         setNeedsDisplayForVisibleTextFragments()
@@ -478,7 +477,7 @@ extension SyntaxEditorView: HighlightRequestCoordinatorClient {
         let targetRange = SyntaxEditorRangeUtilities.clampedRange(range, utf16Length: textLength)
         guard targetRange.length > 0 else { return }
 
-        TextEditingTransaction.perform(on: textContentStorage) { storage in
+        textSystem.performEditingTransaction { storage in
             storage.removeAttribute(.underlineStyle, range: targetRange)
             storage.removeAttribute(.underlineColor, range: targetRange)
         }
@@ -543,7 +542,7 @@ extension SyntaxEditorView: HighlightRequestCoordinatorClient {
 
         guard !updates.isEmpty else { return }
 
-        TextEditingTransaction.perform(on: textContentStorage) { storage in
+        textSystem.performEditingTransaction { storage in
             for update in updates {
                 storage.addAttribute(.paragraphStyle, value: update.style, range: update.range)
             }

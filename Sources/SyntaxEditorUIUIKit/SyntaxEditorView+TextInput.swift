@@ -279,7 +279,7 @@ extension SyntaxEditorView {
     ) -> UITextPosition? {
         guard offset != 0 else { return position }
         guard let currentOffset = self.offset(for: position),
-              let currentLocation = textLocation(forUTF16Offset: currentOffset)
+              let currentLocation = textSystem.textLocation(forUTF16Offset: currentOffset)
         else {
             return nil
         }
@@ -305,7 +305,7 @@ extension SyntaxEditorView {
         }
 
         guard let location = destinationSelection?.textRanges.first?.location else { return nil }
-        return SyntaxEditorView.TextPosition(offset: utf16Offset(for: location))
+        return SyntaxEditorView.TextPosition(offset: textSystem.utf16Offset(for: location))
     }
 
     public func compare(_ position: UITextPosition, to other: UITextPosition) -> ComparisonResult {
@@ -363,7 +363,7 @@ extension SyntaxEditorView {
             return caretRect(for: range.start)
         }
 
-        guard let textRange = textRange(forUTF16Range: NSRange(location: location, length: length)) else {
+        guard let textRange = textSystem.textRange(forUTF16Range: NSRange(location: location, length: length)) else {
             return caretRect(for: range.start)
         }
 
@@ -407,7 +407,7 @@ extension SyntaxEditorView {
             layoutTextIfNeeded()
         }
 
-        guard let textLocation = textLocation(forUTF16Offset: location)
+        guard let textLocation = textSystem.textLocation(forUTF16Offset: location)
         else {
             return nil
         }
@@ -418,7 +418,7 @@ extension SyntaxEditorView {
 
         layoutManager.ensureLayout(for: textRange)
         let lineLookupOffset = textLineFragmentLookupUTF16Location(forUTF16Location: location)
-        let lineLookupLocation = self.textLocation(forUTF16Offset: lineLookupOffset) ?? textLocation
+        let lineLookupLocation = textSystem.textLocation(forUTF16Offset: lineLookupOffset) ?? textLocation
         if let caretRect = textLayoutLineCaretRect(
             forUTF16Location: location,
             lineLookupUTF16Location: lineLookupOffset,
@@ -517,7 +517,7 @@ extension SyntaxEditorView {
         var closestDistance = Int.max
         unsafe layoutManager.enumerateCaretOffsetsInLineFragment(at: lineStartLocation) { caretOffset, caretLocation, _, stop in
             lineEndCaretX = max(lineEndCaretX ?? caretOffset, caretOffset)
-            let caretUTF16Offset = utf16Offset(for: caretLocation)
+            let caretUTF16Offset = textSystem.utf16Offset(for: caretLocation)
             let distance = abs(caretUTF16Offset - clampedLocation)
             if distance < closestDistance {
                 closestDistance = distance
@@ -566,12 +566,12 @@ extension SyntaxEditorView {
             from: textContentStorage.documentRange.location,
             options: [.ensuresLayout]
         ) { layoutFragment in
-            let fragmentStart = utf16Offset(for: layoutFragment.rangeInElement.location)
+            let fragmentStart = textSystem.utf16Offset(for: layoutFragment.rangeInElement.location)
             guard fragmentStart <= offset else {
                 return false
             }
 
-            let fragmentEnd = utf16Offset(for: layoutFragment.rangeInElement.endLocation)
+            let fragmentEnd = textSystem.utf16Offset(for: layoutFragment.rangeInElement.endLocation)
             guard offset <= fragmentEnd else {
                 return true
             }
@@ -601,7 +601,7 @@ extension SyntaxEditorView {
         containingUTF16Offset offset: Int,
         in layoutFragment: NSTextLayoutFragment
     ) -> NSTextLineFragment? {
-        let fragmentStart = utf16Offset(for: layoutFragment.rangeInElement.location)
+        let fragmentStart = textSystem.utf16Offset(for: layoutFragment.rangeInElement.location)
         let textLength = text.utf16.count
         let clampedOffset = min(max(0, offset), textLength)
         var documentEndLineFragment: NSTextLineFragment?
@@ -659,7 +659,7 @@ extension SyntaxEditorView {
             ]
         }
 
-        guard let textRange = textRange(forUTF16Range: NSRange(location: location, length: length)) else { return [] }
+        guard let textRange = textSystem.textRange(forUTF16Range: NSRange(location: location, length: length)) else { return [] }
 
         var result: [UITextSelectionRect] = []
         layoutManager.ensureLayout(for: textRange)
@@ -796,7 +796,7 @@ extension SyntaxEditorView {
             inContainerAt: containerLocation
         ) {
             let location = hit.location
-            let rawOffset = utf16Offset(for: location)
+            let rawOffset = textSystem.utf16Offset(for: location)
             let clampedOffset = clampedHitOffset(rawOffset, constrainedTo: range)
             return SyntaxEditorView.TextPosition(
                 offset: clampedOffset,
@@ -813,7 +813,7 @@ extension SyntaxEditorView {
             bounds: layoutManager.usageBoundsForTextContainer
         )
         if let location = fallbackSelections.first?.textRanges.first?.location {
-            let rawOffset = utf16Offset(for: location)
+            let rawOffset = textSystem.utf16Offset(for: location)
             let clampedOffset = clampedHitOffset(rawOffset, constrainedTo: range)
             return SyntaxEditorView.TextPosition(
                 offset: clampedOffset
@@ -847,11 +847,11 @@ extension SyntaxEditorView {
         var closestAnchorsLineEndHit = false
         var maximumCaretOffset = -CGFloat.greatestFiniteMagnitude
         let lineEndLocation = caretLineEndLocation(for: lineFragmentRange)
-        let lineEndOffset = utf16Offset(for: lineEndLocation)
+        let lineEndOffset = textSystem.utf16Offset(for: lineEndLocation)
         unsafe layoutManager.enumerateCaretOffsetsInLineFragment(at: lineFragmentRange.location) { caretOffset, location, leadingEdge, stop in
             maximumCaretOffset = max(maximumCaretOffset, caretOffset)
             let distance = abs(caretOffset - point.x)
-            let locationOffset = utf16Offset(for: location)
+            let locationOffset = textSystem.utf16Offset(for: location)
             let isLineEndTrailingEdge = !leadingEdge && isTrailingCaretOffsetAtLineEnd(
                 locationOffset,
                 lineEndOffset: lineEndOffset
@@ -1005,9 +1005,9 @@ extension SyntaxEditorView {
     }
 
     func caretLineEndLocation(for lineFragmentRange: NSTextRange) -> NSTextLocation {
-        let endOffset = utf16Offset(for: lineFragmentRange.endLocation)
+        let endOffset = textSystem.utf16Offset(for: lineFragmentRange.endLocation)
         if let lineBreakOffset = lineBreakCaretOffset(endingAt: endOffset),
-           let lineBreakLocation = textLocation(forUTF16Offset: lineBreakOffset) {
+           let lineBreakLocation = textSystem.textLocation(forUTF16Offset: lineBreakOffset) {
             return lineBreakLocation
         }
         return lineFragmentRange.endLocation

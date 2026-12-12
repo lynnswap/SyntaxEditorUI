@@ -72,10 +72,8 @@ final class SyntaxEditorComparisonTextLayout {
         for index in changeIndices(intersecting: fragmentRange) {
             for intersection in inlineRangeIndexes[index].ranges(intersecting: fragmentRange) {
                 context.setFillColor(changeColor(at: index).withAlphaComponent(0.22).cgColor)
-                for rect in TextLayoutGeometry.standardRects(
-                    layoutManager: editor.layoutManager,
-                    rangeConverter: editor.textSystem.rangeConverter,
-                    ranges: [intersection],
+                for rect in editor.textSystem.textSegmentRects(
+                    for: [intersection],
                     offsetBy: surfaceOrigin
                 ) where rect.intersects(dirtyRect) {
                     context.fill(rect.intersection(dirtyRect))

@@ -26,8 +26,8 @@ struct SyntaxEditorUICommonTests {
     @Test("Editor text system centralizes UTF-16 range conversion")
     func centralizesUTF16RangeConversion() throws {
         let system = EditorTextSystem()
-        TextEditingTransaction.perform(on: system.textContentStorage) { storage in
-            storage.setAttributedString(NSAttributedString(string: "abcdef"))
+        system.performEditingTransaction { storage in
+            storage.setAttributedString(NSAttributedString(string: "a😀bcd"))
         }
 
         let range = NSRange(location: 1, length: 3)
@@ -197,7 +197,7 @@ struct SyntaxEditorUICommonTests {
 
     @Test("Document line metrics centralizes resize estimates without rebuilds")
     func documentLineMetricsCachesResizeEstimates() {
-        let metrics = DocumentLineMetrics(
+        let metrics = LineMetricsIndex(
             source: "let extremelyLongIdentifierName = value\nlet short = true",
             tabWidth: 4
         )
@@ -225,7 +225,7 @@ struct SyntaxEditorUICommonTests {
     @Test("Highlight render snapshot leaves TextKit storage unchanged")
     func highlightRenderSnapshotLeavesTextKitStorageUnchanged() {
         let system = EditorTextSystem()
-        TextEditingTransaction.perform(on: system.textContentStorage) { storage in
+        system.performEditingTransaction { storage in
             let attributedString = NSMutableAttributedString(string: "ab")
             attributedString.addAttribute(.foregroundColor, value: baseForeground, range: NSRange(location: 0, length: 2))
             storage.setAttributedString(attributedString)

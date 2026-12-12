@@ -371,7 +371,7 @@ final class SyntaxEditorInlineComparisonLayout {
         let change: EditorComparisonEngine.Change
         let isFooter: Bool
         let text: String
-        let metrics: DocumentLineMetrics
+        let metrics: LineMetricsIndex
         var estimatedSize = CGSize.zero
         var size = CGSize.zero
         var height: CGFloat { max(1, size.height) + 8 }
@@ -385,7 +385,7 @@ final class SyntaxEditorInlineComparisonLayout {
             self.change = change
             self.isFooter = isFooter
             self.text = text
-            metrics = DocumentLineMetrics(source: text, tabWidth: 4)
+            metrics = LineMetricsIndex(source: text, tabWidth: 4)
         }
     }
 }

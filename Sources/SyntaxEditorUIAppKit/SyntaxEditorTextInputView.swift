@@ -77,7 +77,7 @@ final class SyntaxEditorTextInputView: NSView, @preconcurrency NSTextInputClient
     var fragmentDisplayInvalidationCount = 0
     var syntaxRenderingAttributeUTF16LengthForTesting = 0
     var syntaxRenderingAttributeColorRunCountForTesting = 0
-    var lineMetrics = DocumentLineMetrics(tabWidth: 4)
+    var lineMetrics = LineMetricsIndex(tabWidth: 4)
     var caretGeometryQueryCountForTesting = 0
 
     init(textSystem: EditorTextSystem) {

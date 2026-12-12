@@ -1266,7 +1266,7 @@ extension SyntaxEditorUITests {
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineBreakMode = iOSEditorLineBreakMode(editorView) ?? .byClipping
         paragraphStyle.paragraphSpacing = 11
-        editorView.textStorage.addAttribute(
+        editorView.storage.addAttribute(
             .paragraphStyle,
             value: paragraphStyle,
             range: NSRange(location: 0, length: source.utf16.count)
@@ -1515,7 +1515,7 @@ extension SyntaxEditorUITests {
         model.model.lineWrappingEnabled = true
 
         editorView.synchronizeDocumentForTesting()
-        #expect(editorView.textContainer.widthTracksTextView)
+        #expect(editorView.container.widthTracksTextView)
         layoutIOSEditorView(editorView)
         #expect(syntaxEditorUITestColorsEqual(iOSEditorForegroundColor(editorView, at: 0), theme.keyword))
 

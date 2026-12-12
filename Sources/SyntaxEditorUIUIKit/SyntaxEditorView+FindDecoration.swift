@@ -21,7 +21,7 @@ extension SyntaxEditorView {
             foundRects = []
             highlightedRects = []
         } else {
-            let fragmentRange = textRange(for: fragmentView.layoutFragment)
+            let fragmentRange = textSystem.utf16Range(for: fragmentView.layoutFragment)
             foundRects = textHighlightRects(
                 in: layoutFragmentFrame,
                 ranges: TextLayoutGeometry.ranges(findFoundRanges, intersecting: fragmentRange)

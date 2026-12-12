@@ -36,30 +36,5 @@ package final class EditorTextSystem {
         }
         return textStorage
     }
-
-    package var rangeConverter: TextRangeConverter {
-        TextRangeConverter(textContentStorage: textContentStorage, utf16Length: textStorage.length)
-    }
-
-    package func textLocation(forUTF16Offset offset: Int) -> NSTextLocation? {
-        rangeConverter.textLocation(forUTF16Offset: offset)
-    }
-
-    package func utf16Offset(for textLocation: NSTextLocation) -> Int {
-        rangeConverter.utf16Offset(for: textLocation)
-    }
-
-    package func textRange(forUTF16Range range: NSRange) -> NSTextRange? {
-        rangeConverter.textRange(forUTF16Range: range)
-    }
-
-    package func utf16Range(for textRange: NSTextRange) -> NSRange {
-        rangeConverter.utf16Range(for: textRange)
-    }
-
-    package func utf16Range(for layoutFragment: NSTextLayoutFragment) -> NSRange {
-        rangeConverter.utf16Range(for: layoutFragment)
-    }
-
 }
 #endif

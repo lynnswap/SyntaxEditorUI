@@ -74,7 +74,7 @@ extension SyntaxEditorView {
         if matchedBracketRanges.isEmpty {
             rects = []
         } else {
-            let fragmentRange = textRange(for: fragmentView.layoutFragment)
+            let fragmentRange = textSystem.utf16Range(for: fragmentView.layoutFragment)
             rects = textHighlightRects(
                 in: layoutFragmentFrame,
                 ranges: TextLayoutGeometry.ranges(matchedBracketRanges, intersecting: fragmentRange)
