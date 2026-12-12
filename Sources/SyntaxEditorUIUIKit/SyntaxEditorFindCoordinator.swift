@@ -123,21 +123,21 @@ final class SyntaxEditorFindCoordinator: NSObject, @MainActor UIFindInteractionD
                 }
             }
 
-            let completedSearch = await Self.enumerateSearchRangesAsync(
+            let matches = Self.Matches(
                 in: search.source,
                 queryString: search.queryString,
                 compareOptions: search.compareOptions,
                 wordMatchMethod: search.wordMatchMethod
-            ) { range in
-                guard !search.cancellation.isCancelled else { return false }
+            )
+            for range in matches {
+                guard !search.cancellation.isCancelled else { break }
                 pendingRanges.append(range)
-                if pendingRanges.count >= searchResultBatchSize {
-                    return await flushPendingRanges()
+                if pendingRanges.count >= searchResultBatchSize, !(await flushPendingRanges()) {
+                    break
                 }
-                return true
             }
 
-            if completedSearch, await flushPendingRanges(), !search.cancellation.isCancelled {
+            if !search.cancellation.isCancelled, await flushPendingRanges() {
                 await MainActor.run {
                     guard !search.cancellation.isCancelled else { return }
                     search.resultAggregator.finishedSearching()
@@ -268,91 +268,48 @@ final class SyntaxEditorFindCoordinator: NSObject, @MainActor UIFindInteractionD
         compareOptions: NSString.CompareOptions = [],
         wordMatchMethod: UITextSearchOptions.WordMatchMethod = .contains
     ) -> [NSRange] {
-        var ranges: [NSRange] = []
-        enumerateSearchRanges(
+        Array(Matches(
             in: source,
             queryString: queryString,
             compareOptions: compareOptions,
             wordMatchMethod: wordMatchMethod
-        ) { range in
-            ranges.append(range)
-            return true
-        }
-        return ranges
+        ))
     }
 
-    @discardableResult
-    private nonisolated static func enumerateSearchRanges(
-        in source: String,
-        queryString: String,
-        compareOptions: NSString.CompareOptions,
-        wordMatchMethod: UITextSearchOptions.WordMatchMethod,
-        _ body: (NSRange) -> Bool
-    ) -> Bool {
-        guard !source.isEmpty, !queryString.isEmpty else { return true }
+    private struct Matches: Sequence, IteratorProtocol {
+        let source: String
+        let buffer: NSString
+        let query: String
+        let options: NSString.CompareOptions
+        let method: UITextSearchOptions.WordMatchMethod
+        var remaining: NSRange
 
-        let sourceString = source as NSString
-        var searchRange = NSRange(location: 0, length: sourceString.length)
-        var options = compareOptions
-        options.remove(.backwards)
-        options.remove(.anchored)
-
-        while searchRange.length > 0 {
-            let foundRange = sourceString.range(
-                of: queryString,
-                options: options,
-                range: searchRange
-            )
-            guard foundRange.location != NSNotFound, foundRange.length > 0 else { break }
-
-            let alignedRange = composedCharacterAlignedRange(foundRange, in: sourceString)
-            if accepts(range: alignedRange, in: sourceString, wordMatchMethod: wordMatchMethod) {
-                guard body(alignedRange) else { return false }
-            }
-
-            let nextLocation = foundRange.location + max(foundRange.length, 1)
-            guard nextLocation <= sourceString.length else { break }
-            searchRange = NSRange(location: nextLocation, length: sourceString.length - nextLocation)
+        init(
+            in source: String,
+            queryString: String,
+            compareOptions: NSString.CompareOptions,
+            wordMatchMethod: UITextSearchOptions.WordMatchMethod
+        ) {
+            self.source = source
+            buffer = source as NSString
+            query = queryString
+            options = compareOptions.subtracting([.backwards, .anchored])
+            method = wordMatchMethod
+            remaining = NSRange(location: 0, length: buffer.length)
         }
 
-        return true
-    }
-
-    @discardableResult
-    private nonisolated static func enumerateSearchRangesAsync(
-        in source: String,
-        queryString: String,
-        compareOptions: NSString.CompareOptions,
-        wordMatchMethod: UITextSearchOptions.WordMatchMethod,
-        _ body: (NSRange) async -> Bool
-    ) async -> Bool {
-        guard !source.isEmpty, !queryString.isEmpty else { return true }
-
-        let sourceString = source as NSString
-        var searchRange = NSRange(location: 0, length: sourceString.length)
-        var options = compareOptions
-        options.remove(.backwards)
-        options.remove(.anchored)
-
-        while searchRange.length > 0 {
-            let foundRange = sourceString.range(
-                of: queryString,
-                options: options,
-                range: searchRange
-            )
-            guard foundRange.location != NSNotFound, foundRange.length > 0 else { break }
-
-            let alignedRange = composedCharacterAlignedRange(foundRange, in: sourceString)
-            if accepts(range: alignedRange, in: sourceString, wordMatchMethod: wordMatchMethod) {
-                guard await body(alignedRange) else { return false }
+        mutating func next() -> NSRange? {
+            while remaining.length > 0, !query.isEmpty {
+                let match = buffer.range(of: query, options: options, range: remaining)
+                guard match.location != NSNotFound, match.length > 0 else { break }
+                remaining = NSRange(location: match.upperBound, length: buffer.length - match.upperBound)
+                let range = SyntaxEditorFindCoordinator.composedCharacterAlignedRange(match, in: buffer)
+                if SyntaxEditorFindCoordinator.accepts(range: range, in: source, wordMatchMethod: method) {
+                    return range
+                }
             }
-
-            let nextLocation = foundRange.location + max(foundRange.length, 1)
-            guard nextLocation <= sourceString.length else { break }
-            searchRange = NSRange(location: nextLocation, length: sourceString.length - nextLocation)
+            return nil
         }
-
-        return true
     }
 
     private nonisolated static func composedCharacterAlignedRange(_ range: NSRange, in source: NSString) -> NSRange {
@@ -367,7 +324,7 @@ final class SyntaxEditorFindCoordinator: NSObject, @MainActor UIFindInteractionD
 
     private nonisolated static func accepts(
         range: NSRange,
-        in source: NSString,
+        in source: String,
         wordMatchMethod: UITextSearchOptions.WordMatchMethod
     ) -> Bool {
         switch wordMatchMethod {
@@ -383,13 +340,12 @@ final class SyntaxEditorFindCoordinator: NSObject, @MainActor UIFindInteractionD
         }
     }
 
-    private nonisolated static func isIdentifierBoundary(at offset: Int, in source: NSString) -> Bool {
-        guard offset > 0, offset < source.length else { return true }
-        let source = source as String
+    private nonisolated static func isIdentifierBoundary(at offset: Int, in source: String) -> Bool {
         guard let index = stringIndex(forUTF16Offset: offset, in: source) else {
             return false
         }
 
+        guard index != source.startIndex, index != source.endIndex else { return true }
         let previousIndex = source.index(before: index)
         return !isIdentifierCharacter(source[previousIndex])
             || !isIdentifierCharacter(source[index])

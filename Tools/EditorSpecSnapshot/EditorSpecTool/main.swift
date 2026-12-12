@@ -393,7 +393,7 @@ private enum EditorSpecTool {
 
     private static func classificationDiffOutput(options: Options) async throws -> ClassificationDiffOutput {
         let source = try sourceText(options.filePath)
-        let sourceLength = utf16Length(source)
+        let sourceLength = source.utf16.count
         let xcodeTokens = try await xcodeClassificationTokens(options: options, source: source, includeText: true)
         let editorTokens = try await editorTokens(source: source, language: options.language)
         let boundaries = sortedClassificationBoundaries(
@@ -462,7 +462,7 @@ private enum EditorSpecTool {
 
     private static func renderedDiffOutput(options: Options) async throws -> RenderedDiffOutput {
         let source = try sourceText(options.filePath)
-        let sourceLength = utf16Length(source)
+        let sourceLength = source.utf16.count
         let xcodeTokens = try await xcodeRenderedTokens(options: options, source: source, includeText: true)
         let editorTokens = try await editorRenderedTokens(source: source, language: options.language, appearance: options.appearance)
         let boundaries = sortedRenderedBoundaries(sourceUTF16Length: sourceLength, xcodeTokens: xcodeTokens, editorTokens: editorTokens)
@@ -540,7 +540,7 @@ private enum EditorSpecTool {
         }
 
         let source = try sourceText(options.filePath)
-        let sourceLength = utf16Length(source)
+        let sourceLength = source.utf16.count
         let sourceSnapshot = try sourceModelSnapshot(options: options, includeText: true)
         let sourceTokens = sourceModelTokens(from: sourceSnapshot, sourceUTF16Length: sourceLength)
         let editorTokens = try await editorTokens(source: source, language: options.language)
@@ -877,7 +877,7 @@ private enum EditorSpecTool {
             guard line < lineStarts.count else {
                 continue
             }
-            let lineUTF16Length = (buffer.lineContentForLine(line) as NSString).length
+            let lineUTF16Length = buffer.lineContentForLine(line).utf16.count
             tokenProvider.enumerateSyntaxTokensOnLine(line) { token, lineRange in
                 guard lineRange.lowerBound >= 0,
                       lineRange.upperBound <= lineUTF16Length,
@@ -933,7 +933,7 @@ private enum EditorSpecTool {
             guard line < lineStarts.count else {
                 continue
             }
-            let lineUTF16Length = (buffer.lineContentForLine(line) as NSString).length
+            let lineUTF16Length = buffer.lineContentForLine(line).utf16.count
             var column = 0
             while column < lineUTF16Length {
                 let position = SourceEditorPosition(line: line, col: column)
@@ -945,7 +945,7 @@ private enum EditorSpecTool {
                     let range = snapshotRange(
                         from: positionRange,
                         lineStarts: lineStarts,
-                        sourceUTF16Length: utf16Length(source)
+                        sourceUTF16Length: source.utf16.count
                     ),
                     range.length > 0,
                     seenRanges.contains(range) == false
@@ -1599,10 +1599,6 @@ private enum EditorSpecTool {
             }
         }
         return result.isEmpty ? "plain" : result
-    }
-
-    private static func utf16Length(_ text: String) -> Int {
-        (text as NSString).length
     }
 
     private static func utf16LineStartOffsets(_ text: String) -> [Int] {

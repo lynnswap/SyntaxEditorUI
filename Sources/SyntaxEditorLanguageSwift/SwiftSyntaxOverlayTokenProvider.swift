@@ -16,8 +16,6 @@ package struct SwiftSemanticOverlayState: SyntaxOverlayState {
     }
 }
 
-package typealias SwiftSemanticOverlayResult = SyntaxOverlayResult
-
 private struct SwiftIndexedToken {
     let range: NSRange
     let text: String
@@ -771,7 +769,7 @@ private struct SwiftSemanticTokenContext {
     var isDeclarationContext: Bool {
         Self.declarationPrefixRegex.firstMatch(
             in: before,
-            range: NSRange(location: 0, length: (before as NSString).length)
+            range: NSRange(location: 0, length: before.utf16.count)
         ) != nil
     }
 
@@ -786,18 +784,18 @@ private struct SwiftSemanticTokenContext {
 
         return Self.genericParameterDeclarationPrefixRegex.firstMatch(
             in: trimmedBefore,
-            range: NSRange(location: 0, length: (trimmedBefore as NSString).length)
+            range: NSRange(location: 0, length: trimmedBefore.utf16.count)
         ) != nil
     }
 
     var isPatternBindingDeclarationContext: Bool {
         Self.patternBindingDeclarationPrefixRegex.firstMatch(
             in: before,
-            range: NSRange(location: 0, length: (before as NSString).length)
+            range: NSRange(location: 0, length: before.utf16.count)
         ) != nil
             || Self.valuePatternDeclarationPrefixRegex.firstMatch(
                 in: before,
-                range: NSRange(location: 0, length: (before as NSString).length)
+                range: NSRange(location: 0, length: before.utf16.count)
             ) != nil
     }
 
@@ -856,7 +854,7 @@ private struct SwiftSemanticTokenContext {
         let receiverText = String(trimmedBefore.dropLast())
         guard let match = Self.memberReceiverRegex.matches(
             in: receiverText,
-            range: NSRange(location: 0, length: (receiverText as NSString).length)
+            range: NSRange(location: 0, length: receiverText.utf16.count)
         ).last else {
             return nil
         }
@@ -884,7 +882,7 @@ private struct SwiftSemanticTokenContext {
         let trimmedBefore = before.trimmingCharacters(in: .whitespaces)
         return Self.typeInheritancePrefixRegex.firstMatch(
             in: trimmedBefore,
-            range: NSRange(location: 0, length: (trimmedBefore as NSString).length)
+            range: NSRange(location: 0, length: trimmedBefore.utf16.count)
         ) != nil
     }
 
@@ -892,7 +890,7 @@ private struct SwiftSemanticTokenContext {
         let trimmedBefore = before.trimmingCharacters(in: .whitespaces)
         return Self.operatorPrecedencePrefixRegex.firstMatch(
             in: trimmedBefore,
-            range: NSRange(location: 0, length: (trimmedBefore as NSString).length)
+            range: NSRange(location: 0, length: trimmedBefore.utf16.count)
         ) != nil
     }
 
@@ -900,7 +898,7 @@ private struct SwiftSemanticTokenContext {
         before.trimmingCharacters(in: .whitespaces).hasSuffix("=")
             && Self.typeDeclarationAssignmentPrefixRegex.firstMatch(
                 in: before,
-                range: NSRange(location: 0, length: (before as NSString).length)
+                range: NSRange(location: 0, length: before.utf16.count)
             ) == nil
     }
 
@@ -1009,7 +1007,7 @@ private struct SwiftSemanticTokenContext {
         if startsLikeTypeName,
            Self.opaqueExistentialTypePrefixRegex.firstMatch(
             in: trimmedBefore,
-            range: NSRange(location: 0, length: (trimmedBefore as NSString).length)
+            range: NSRange(location: 0, length: trimmedBefore.utf16.count)
            ) != nil {
             return true
         }
@@ -1028,7 +1026,7 @@ private struct SwiftSemanticTokenContext {
         if startsLikeTypeName,
            Self.castTypePrefixRegex.firstMatch(
             in: trimmedBefore,
-            range: NSRange(location: 0, length: (trimmedBefore as NSString).length)
+            range: NSRange(location: 0, length: trimmedBefore.utf16.count)
            ) != nil {
             return true
         }
@@ -1055,7 +1053,7 @@ private struct SwiftSemanticTokenContext {
     }
 
     private func sigilRangeImmediatelyBeforeToken(_ sigil: String) -> NSRange? {
-        let sigilLength = (sigil as NSString).length
+        let sigilLength = sigil.utf16.count
         guard sigilLength > 0,
               range.location >= sigilLength
         else {
@@ -1187,21 +1185,21 @@ extension SwiftSyntaxOverlayTokenProvider {
         source: String,
         rootNode: Node? = nil,
         state: inout SwiftSemanticOverlayState?
-    ) -> SwiftSemanticOverlayResult {
+    ) -> SyntaxOverlayResult {
         let nsSource = source as NSString
         let baseTokens = tokens.filter { !$0.isSemanticOverlay }
         guard nsSource.length > 0 else {
             state = nil
-            return SwiftSemanticOverlayResult(tokens: baseTokens, refreshRangeOverride: nil, isCancelled: false)
+            return SyntaxOverlayResult(tokens: baseTokens, refreshRangeOverride: nil, isCancelled: false)
         }
         guard !Task.isCancelled else {
-            return SwiftSemanticOverlayResult(tokens: tokens, refreshRangeOverride: nil, isCancelled: true)
+            return SyntaxOverlayResult(tokens: tokens, refreshRangeOverride: nil, isCancelled: true)
         }
 
         var index: SwiftScopeIndex?
         if let rootNode {
             guard let built = SwiftScopeIndex(rootNode: rootNode, source: nsSource) else {
-                return SwiftSemanticOverlayResult(tokens: tokens, refreshRangeOverride: nil, isCancelled: true)
+                return SyntaxOverlayResult(tokens: tokens, refreshRangeOverride: nil, isCancelled: true)
             }
             index = built
             state = SwiftSemanticOverlayState(scopeIndex: built, indexedSourceUTF16Length: nsSource.length)
@@ -1214,9 +1212,9 @@ extension SwiftSyntaxOverlayTokenProvider {
             index: index
         )
         guard !Task.isCancelled else {
-            return SwiftSemanticOverlayResult(tokens: tokens, refreshRangeOverride: nil, isCancelled: true)
+            return SyntaxOverlayResult(tokens: tokens, refreshRangeOverride: nil, isCancelled: true)
         }
-        return SwiftSemanticOverlayResult(
+        return SyntaxOverlayResult(
             tokens: deduplicated((baseTokens + overlays).sorted(by: SyntaxHighlightTokenOrdering.displayOrder)),
             refreshRangeOverride: nil,
             isCancelled: false

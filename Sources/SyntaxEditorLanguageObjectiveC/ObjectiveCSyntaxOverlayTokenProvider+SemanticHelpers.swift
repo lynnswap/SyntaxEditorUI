@@ -1601,7 +1601,7 @@ extension ObjectiveCSyntaxOverlayTokenProvider {
             changed = false
             while let match = trailingCastRegex.firstMatch(
                 in: prefix,
-                range: NSRange(location: 0, length: (prefix as NSString).length)
+                range: NSRange(location: 0, length: prefix.utf16.count)
             ) {
                 prefix = (prefix as NSString).substring(to: match.range.location)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1917,7 +1917,7 @@ extension ObjectiveCSyntaxOverlayTokenProvider {
             changed = false
             while let match = trailingCastRegex.firstMatch(
                 in: prefix,
-                range: NSRange(location: 0, length: (prefix as NSString).length)
+                range: NSRange(location: 0, length: prefix.utf16.count)
             ) {
                 prefix = (prefix as NSString).substring(to: match.range.location)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1998,7 +1998,7 @@ extension ObjectiveCSyntaxOverlayTokenProvider {
 
     static func isObjectiveCSemanticOverlayToken(
         _ token: SyntaxEditorHighlighting.Token,
-        syntaxIDsAtSameRange: ObjectiveCSyntaxIDMask,
+        syntaxIDsAtSameRange: SyntaxOverlaySyntaxIDMask,
         source: NSString,
         preprocessorRanges: [NSRange],
         strippingSemanticOverlaysIn stripRange: NSRange?
@@ -2171,7 +2171,7 @@ extension ObjectiveCSyntaxOverlayTokenProvider {
         }
         return objectiveCNumericLiteralTextRegex.firstMatch(
             in: text,
-            range: NSRange(location: 0, length: (text as NSString).length)
+            range: NSRange(location: 0, length: text.utf16.count)
         ) == nil
     }
 

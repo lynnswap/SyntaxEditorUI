@@ -6,7 +6,7 @@ import SyntaxEditorCoreTypes
 /// Call `prepare(_:)` before presenting an editor when you want to perform
 /// first-use setup earlier. Editors also prepare their languages on demand.
 public enum SyntaxEditorHighlighting {
-package struct Token: Equatable, Sendable {
+package struct Token: Hashable, Sendable {
     package let range: NSRange
     package let syntaxID: EditorSourceSyntax.ID
     package let language: SyntaxLanguage?
