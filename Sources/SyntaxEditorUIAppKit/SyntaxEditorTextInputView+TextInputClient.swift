@@ -246,8 +246,10 @@ extension SyntaxEditorTextInputView {
 
     func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
         let clamped = SyntaxEditorRangeUtilities.clampedRange(range, utf16Length: storage.length)
-        unsafe actualRange?.pointee = clamped
-        let localRect = rectForCharacterRange(clamped)
+        let first = clamped.length > 0 ? textSystem.firstLineRect(for: clamped) : nil
+        let insertion = NSRange(location: clamped.location, length: 0)
+        unsafe actualRange?.pointee = first?.range ?? insertion
+        let localRect = first?.rect ?? rectForCharacterRange(insertion)
         guard let window = unsafe self.window else { return localRect }
         return window.convertToScreen(convert(localRect, to: nil))
     }

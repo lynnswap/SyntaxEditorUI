@@ -830,6 +830,24 @@ extension SyntaxEditorUITests {
         #expect(window.firstResponder === editorView.textView)
     }
 
+    @Test("macOS text input reports the first visual line and its actual range")
+    @MainActor
+    func syntaxEditorViewMacFirstRectStopsAtFirstVisualLine() {
+        let source = "prefix " + String(repeating: "abc ", count: 60) + "\nnext"
+        let editor = SyntaxEditorView(testContext: SyntaxEditorTestContext(text: source, lineWrappingEnabled: true))
+        let window = attachMacEditorWindow(editor)
+        defer { window.orderOut(nil) }
+
+        let range = NSRange(location: 7, length: source.utf16.count - 7)
+        var actual = NSRange()
+        let rect = unsafe editor.textView.firstRect(forCharacterRange: range, actualRange: &actual)
+
+        #expect(actual.location == range.location)
+        #expect(actual.length > 0)
+        #expect(actual.upperBound < (source as NSString).range(of: "\n").location)
+        #expect(rect == editor.textView.firstRect(forCharacterRange: actual, actualRange: nil))
+    }
+
     @Test("SyntaxEditorView resolves macOS text input character indexes from screen points")
     @MainActor
     func syntaxEditorViewMacResolvesCharacterIndexFromScreenPoint() {
