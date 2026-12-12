@@ -5,7 +5,7 @@ import SyntaxEditorModel
 struct EditorComparisonEngineTests {
     @Test("Identical text has no changes", arguments: ["", "a", "a\n", "\r\n", "e\u{301}👩🏽‍💻\r"])
     func identicalText(_ text: String) async throws {
-        let changes = try await EditorComparisonEngine.compare(original: text, modified: text)
+        let changes = try await EditorComparisonEngine(original: text).compare( modified: text)
         #expect(changes.isEmpty)
     }
 
@@ -180,7 +180,7 @@ struct EditorComparisonEngineTests {
     @Test("Comparison propagates cancellation without returning a partial result")
     func cancellation() async {
         let task = Task {
-            try await EditorComparisonEngine.compare(original: "before\n", modified: "after\n")
+            try await EditorComparisonEngine(original: "before\n").compare( modified: "after\n")
         }
         task.cancel()
         await #expect(throws: CancellationError.self) {
@@ -189,7 +189,7 @@ struct EditorComparisonEngineTests {
     }
 
     private func verifiedChanges(original: String, modified: String) async throws -> [EditorComparisonEngine.Change] {
-        let changes = try await EditorComparisonEngine.compare(original: original, modified: modified)
+        let changes = try await EditorComparisonEngine(original: original).compare( modified: modified)
         let originalUnits = Array(original.utf16)
         let modifiedUnits = Array(modified.utf16)
         let originalGraphemeBoundaries = graphemeBoundaries(original)

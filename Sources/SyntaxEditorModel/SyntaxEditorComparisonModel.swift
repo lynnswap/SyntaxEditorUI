@@ -91,7 +91,8 @@ public final class SyntaxEditorComparisonModel {
     private var selection: Int?
     @ObservationIgnored private(set) var calculation: Task<Void, Never>?
     @ObservationIgnored private var textObservation: PortableObservationTracking.Token?
-    @ObservationIgnored private let compare: @Sendable (String, String) async throws -> [EditorComparisonEngine.Change]
+    @ObservationIgnored private var reference: (revision: Int, engine: EditorComparisonEngine)
+    @ObservationIgnored private let compare: @Sendable (EditorComparisonEngine, String) async throws -> [EditorComparisonEngine.Change]
 
     /// Creates a comparison with an app-owned modified document.
     ///
@@ -110,7 +111,7 @@ public final class SyntaxEditorComparisonModel {
             originalText: originalText,
             modified: modified,
             presentation: presentation,
-            compare: { try await EditorComparisonEngine.compare(original: $0, modified: $1) }
+            compare: { try await $0.compare(modified: $1) }
         )
     }
 
@@ -118,21 +119,20 @@ public final class SyntaxEditorComparisonModel {
         originalText: String,
         modified: SyntaxEditorModel,
         presentation: Presentation = .inline,
-        compare: @escaping @Sendable (String, String) async throws -> [EditorComparisonEngine.Change]
+        compare: @escaping @Sendable (EditorComparisonEngine, String) async throws -> [EditorComparisonEngine.Change]
     ) {
         self.modified = modified
         self.presentation = presentation
         self.compare = compare
         let original = SyntaxEditorModel(referenceText: originalText, sharingDisplayWith: modified)
         self.original = original
+        reference = (original.textRevision, EditorComparisonEngine(original: original.text))
 
         textObservation = withPortableContinuousObservation { [weak self, original, modified] _ in
             let originalRevision = original.textRevision
             let modifiedRevision = modified.textRevision
-            let originalText = original.text
             let modifiedText = modified.text
             self?.scheduleComparison(
-                originalText: originalText,
                 modifiedText: modifiedText,
                 originalRevision: originalRevision,
                 modifiedRevision: modifiedRevision
@@ -193,12 +193,15 @@ public final class SyntaxEditorComparisonModel {
     }
 
     private func scheduleComparison(
-        originalText: String,
         modifiedText: String,
         originalRevision: Int,
         modifiedRevision: Int
     ) {
         calculation?.cancel()
+        if reference.revision != originalRevision {
+            reference = (originalRevision, EditorComparisonEngine(original: original.text))
+        }
+        let engine = reference.engine
         let compare = compare
         result = nil
         selection = nil
@@ -206,7 +209,7 @@ public final class SyntaxEditorComparisonModel {
         calculation = Task { [weak self] in
             // The engine only throws for cancellation; a cancelled calculation
             // has no result to publish.
-            guard let changes = try? await compare(originalText, modifiedText),
+            guard let changes = try? await compare(engine, modifiedText),
                   !Task.isCancelled,
                   let self,
                   self.original.textRevision == originalRevision,
