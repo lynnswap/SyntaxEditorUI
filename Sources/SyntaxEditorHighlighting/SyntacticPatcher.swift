@@ -10,7 +10,7 @@ import SwiftTreeSitterLayer
 /// Syntactic-layer plumbing for the highlighting session: layer construction,
 /// content readers, input edits, envelope computation, capture queries with
 /// envelope clipping, and mutation validation. `patchEnvelope` and
-/// `validateMutation` define the edit-boundary contracts shared by reset and
+/// `resolvedMutation` define the edit-boundary contracts shared by reset and
 /// incremental highlighting paths.
 package enum SyntacticPatcher {
     package static func layeredSource(for source: String, setup: HighlightingSetup) -> String {
@@ -95,38 +95,24 @@ package enum SyntacticPatcher {
         }
     }
 
-    package enum MutationValidation {
-        case valid
-        case mismatch
-    }
-
-    /// Exact mutation validation: `previous` spliced with the mutation must
-    /// equal `next`. Boundary-window probes were tried here and are not sound —
-    /// a session that silently missed an earlier length-neutral edit farther
-    /// than the window still passed, and the parser buffer, line table, and
-    /// token planes then drifted from the document with no recovery signal.
-    /// The splice costs one buffer copy and a memcmp-class compare (~0.1ms at
-    /// 478KB), and mismatches keep falling back to the full-diff recovery.
-    package static func validateMutation(
+    /// The parser sees masked HTML. An edit to a script or style tag can also
+    /// change the mask outside the edited range. Check the full splice to catch
+    /// those changes and any missed edits elsewhere in the document.
+    package static func resolvedMutation(
         _ mutation: SyntaxEditorTextChange.Replacement,
         previousSource: String,
         nextSource: String
-    ) -> MutationValidation {
+    ) -> SyntaxEditorTextChange.Replacement? {
         let previous = previousSource as NSString
         let next = nextSource as NSString
-        let replacementLength = mutation.replacement.utf16.count
-        guard mutation.location >= 0,
-              mutation.length >= 0,
-              mutation.location + mutation.length <= previous.length,
-              next.length == previous.length - mutation.length + replacementLength
-        else {
-            return .mismatch
+        if mutation.location >= 0,
+           mutation.length >= 0,
+           mutation.location <= previous.length - mutation.length,
+           next.length == previous.length - mutation.length + mutation.replacement.utf16.count,
+           next.isEqual(to: previous.replacingCharacters(in: mutation.range, with: mutation.replacement)) {
+            return mutation
         }
-        let expected = previous.replacingCharacters(
-            in: NSRange(location: mutation.location, length: mutation.length),
-            with: mutation.replacement
-        )
-        return next.isEqual(to: expected) ? .valid : .mismatch
+        return .singleReplacement(from: previousSource, to: nextSource)
     }
 
     package static func union(_ lhs: NSRange, _ rhs: NSRange) -> NSRange {

@@ -618,30 +618,12 @@ final class HighlightSession {
             return nil
         }
 
-        // Mutation validation: cheap probes (length consistency, replacement
-        // match, boundary windows); a mismatch coalesces via full diff — the
-        // legacy recovery behavior without its per-keystroke O(N) compares.
-        let effectiveMutation: SyntaxEditorTextChange.Replacement
-        switch SyntacticPatcher.validateMutation(originalMutation, previousSource: source, nextSource: nextSource) {
-        case .valid:
-            effectiveMutation = originalMutation
-        case .mismatch:
-            guard let coalesced = SyntaxEditorTextChange.Replacement.singleReplacement(from: source, to: nextSource) else {
-                return nil
-            }
-            effectiveMutation = coalesced
-        }
-
         let nextLayeredSource = SyntacticPatcher.layeredSource(for: nextSource, setup: setup)
-        let layeredMutation: SyntaxEditorTextChange.Replacement
-        if setup.usesHTMLPreprocessing {
-            guard let masked = SyntaxEditorTextChange.Replacement.singleReplacement(from: layeredSource, to: nextLayeredSource) else {
-                return nil
-            }
-            layeredMutation = masked
-        } else {
-            layeredMutation = effectiveMutation
-        }
+        guard let layeredMutation = SyntacticPatcher.resolvedMutation(
+            originalMutation,
+            previousSource: layeredSource,
+            nextSource: nextLayeredSource
+        ) else { return nil }
 
         if setup.supportsLayeredHighlighting,
            SyntacticPatcher.mutationTouchesMarkupBoundary(
