@@ -89,42 +89,6 @@ extension SyntaxEditorView {
         return true
     }
 
-    func replaceDocumentText(_ nextText: String) {
-        let previousText = text
-        guard !previousText.utf16.elementsEqual(nextText.utf16) else {
-            updateTypingAttributes()
-            return
-        }
-
-        isApplyingModel = true
-        defer {
-            isApplyingModel = false
-        }
-
-        commandEngine.invalidateTransientState()
-        let nextSelection = clampedTextRange(selectedRange, in: nextText)
-        let change = model.replaceText(
-            nextText,
-            selectedRange: nextSelection
-        )
-        guard let change else {
-            updateTypingAttributes()
-            return
-        }
-        lastAppliedDocumentRevision = change.textRevision
-        currentSelectedRange = change.selectedRange
-        replaceEntireStorageText(nextText)
-        updateTypingAttributes()
-        updateTextContainerForCurrentWrappingMode()
-        invalidateTextLayout()
-        scheduleHighlight(
-            source: nextText,
-            language: model.language,
-            revision: change.textRevision
-        )
-        refreshKeyboardAccessoryState()
-    }
-
     enum Input {
         case typing
         case command
@@ -282,13 +246,17 @@ extension SyntaxEditorView {
         let changed = currentSelectedRange != clamped
 
         if changed {
-            inputDelegate?.selectionWillChange(self)
+            let document = model
+            let revision = document.textRevision
+            let delegate = inputDelegate
+            delegate?.selectionWillChange(self)
+            defer { delegate?.selectionDidChange(self) }
+            guard model === document, document.textRevision == revision else { return }
             currentSelectedRange = clamped
             if !isApplyingModel {
                 model.selectedRange = clamped
             }
             syncTextLayoutSelection()
-            inputDelegate?.selectionDidChange(self)
         }
 
         handleSelectionDidChange(preservesCommandState: preservesCommandState || isApplyingCommandSelection)

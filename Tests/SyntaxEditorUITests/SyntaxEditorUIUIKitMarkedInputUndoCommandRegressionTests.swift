@@ -55,6 +55,33 @@ extension SyntaxEditorUITests {
         try await preparation?.value
     }
 
+    @Test("Rebinding during selection delivery keeps observing the latest model", arguments: [false, true])
+    @MainActor
+    func rebindDuringSelectionDelivery(beforeChange: Bool) async throws {
+        let editor = SyntaxEditorView(model: SyntaxEditorModel())
+        let latest = SyntaxEditorModel(text: "new")
+        let delegate = SyntaxEditorUITestInputDelegate()
+        let rebind = {
+            editor.inputDelegate = nil
+            editor.update(model: latest)
+        }
+        if beforeChange {
+            delegate.selectionWillChangeHandler = rebind
+        } else {
+            delegate.selectionDidChangeHandler = rebind
+        }
+        editor.inputDelegate = delegate
+        editor.update(model: SyntaxEditorModel(text: "old", selectedRange: NSRange(location: 2, length: 0)))
+
+        try #require(editor.model === latest)
+        #expect(editor.text == "new")
+        #expect(latest.selectedRange == NSRange(location: 0, length: 0))
+        let delivery = try #require(editor.modelConfigurationDeliveryForTesting)
+        let wrapping = await delivery.values { editor.lastAppliedLineWrappingEnabled }
+        latest.lineWrappingEnabled = true
+        #expect(await wrapping.waitUntilValue(true))
+    }
+
     @Test("SyntaxEditorView is the iOS custom scroll text input surface")
     @MainActor
     func syntaxEditorViewIOSUsesCustomScrollTextInputSurface() {

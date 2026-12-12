@@ -182,6 +182,10 @@ struct SyntaxEditorCoreTests {
         withObservationTracking {
             observedText = model.text
         } onChange: {
+            MainActor.assumeIsolated {
+                #expect(model.text == "let value = 1")
+                #expect(model.textRevision == 0)
+            }
             didChange.signal()
         }
 

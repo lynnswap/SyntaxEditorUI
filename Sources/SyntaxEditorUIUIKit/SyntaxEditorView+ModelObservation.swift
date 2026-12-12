@@ -1,74 +1,29 @@
 #if canImport(UIKit)
-import ObservationBridge
 import SyntaxEditorCore
 import SyntaxEditorUICommon
 import UIKit
 
 @MainActor
 extension SyntaxEditorView {
-    func startModelObservation(
-        schedulesInitialHighlight: Bool = true,
-        skipsInitialModelDelivery: Bool = false
-    ) {
-        let model = model
-        modelConfigurationObservation = withPortableContinuousObservation { [weak self, model] event in
-            guard let self else { return }
-
-            let language = model.language
-            let isEditable = model.isEditable
-            let lineWrappingEnabled = model.lineWrappingEnabled
-            let theme = model.theme
-            let drawsBackground = model.drawsBackground
-            let fontSizeDelta = model.fontSizeDelta
-
-            self.applyObservedConfiguration(
-                language: language,
-                isEditable: isEditable,
-                lineWrappingEnabled: lineWrappingEnabled,
-                theme: theme,
-                drawsBackground: drawsBackground,
-                fontSizeDelta: fontSizeDelta,
-                forceLanguageRefresh: event.kind == .initial,
-                schedulesHighlight: event.kind != .initial || schedulesInitialHighlight
-            )
-        }
-
-        modelObservation = withPortableContinuousObservation { [weak self, model] event in
-            guard let self else { return }
-
-            _ = model.text
-            let revision = model.textRevision
-            _ = model.selectedRange
-
-            guard !(skipsInitialModelDelivery && event.kind == .initial) else { return }
-            self.applyObservedModelChange(
-                forceTextUpdate: event.kind == .initial,
-                observedRevision: revision
-            )
-            self.applyObservedSelection(model.selectedRange)
-        }
-    }
-
-    func cancelModelObservations() {
-        modelConfigurationObservation?.cancel()
-        modelConfigurationObservation = nil
-        modelObservation?.cancel()
-        modelObservation = nil
-    }
-
-    func synchronizeReboundModel() {
-        applyObservedConfiguration(
-            language: model.language,
-            isEditable: model.isEditable,
-            lineWrappingEnabled: model.lineWrappingEnabled,
-            theme: model.theme,
-            drawsBackground: model.drawsBackground,
-            fontSizeDelta: model.fontSizeDelta,
-            forceLanguageRefresh: true,
-            schedulesHighlight: false
+    func startModelObservation() {
+        let document = model
+        let observation = EditorModelObservation(
+            configure: { [weak self] initial in
+                guard let self, self.model === document else { return }
+                self.applyObservedConfiguration(schedulesHighlight: !initial)
+            },
+            updateDocument: { [weak self] initial in
+                guard let self, self.model === document else { return }
+                self.applyObservedModelChange(forceTextUpdate: initial)
+                self.applyObservedSelection(self.model.selectedRange)
+            }
         )
-        applyObservedModelChange(forceTextUpdate: true, observedRevision: model.textRevision)
-        applyObservedSelection(model.selectedRange)
+        // Initial delivery can switch documents from a native selection callback.
+        guard model === document else {
+            observation.cancel()
+            return
+        }
+        modelObservation = observation
     }
 
     // Observation can deliver a programmatic change after the next input event.
@@ -78,8 +33,9 @@ extension SyntaxEditorView {
         applyObservedSelection(model.selectedRange)
     }
 
-    func applyObservedModelChange(forceTextUpdate: Bool = false, observedRevision: Int? = nil) {
-        let revision = observedRevision ?? model.textRevision
+    func applyObservedModelChange(forceTextUpdate: Bool = false) {
+        let document = model
+        let revision = document.textRevision
         guard forceTextUpdate || revision != lastAppliedDocumentRevision else { return }
 
         isApplyingModel = true
@@ -90,40 +46,28 @@ extension SyntaxEditorView {
         let previousText = text
         let nextText = model.text
         commandEngine.invalidateTransientState()
-        let change = model.latestTextChange
         // Undo ranges and composition belong to the text this view edited.
         guardedUndoManager.discardEdits(
-            for: self, replacingDocument: change?.kind == .wholeDocumentReplacement
+            for: self, replacingDocument: forceTextUpdate || model.latestTextChange?.kind == .wholeDocumentReplacement
         )
         let previousSelection = selectedRange
         // The highlighter may only patch its previous result when the
         // storage went through the same single edit.
         var highlightMutation: SyntaxEditorTextChange.Replacement?
-        if let change,
-           change.textRevision == revision,
-           change.kind == .incremental,
-           !forceTextUpdate,
-           lastAppliedDocumentRevision == revision - 1 {
+        if !forceTextUpdate, let change = model.incrementalChange(since: lastAppliedDocumentRevision) {
             performRawEdits(change.replacements, previousText: previousText)
             highlightMutation = change.incrementalReplacement
         } else {
             replaceEntireStorageText(nextText)
         }
         lastAppliedDocumentRevision = revision
-        let nextSelection: NSRange
-        if change?.kind == .wholeDocumentReplacement,
-           change?.selectedRange == NSRange(location: 0, length: 0) {
-            nextSelection = previousSelection
-        } else {
-            nextSelection = change?.selectedRange ?? previousSelection
-        }
-        let appliedSelection = clampedTextRange(nextSelection, in: nextText)
+        let appliedSelection = model.selectedRange
         setSelectedRange(
             appliedSelection,
             preservesCommandState: true,
             schedulesSelectionScroll: appliedSelection != previousSelection
         )
-        guard lastAppliedDocumentRevision == revision else { return }
+        guard model === document, lastAppliedDocumentRevision == revision else { return }
         updateTypingAttributes()
         updateTextContainerForCurrentWrappingMode()
         invalidateTextLayout()
@@ -152,16 +96,12 @@ extension SyntaxEditorView {
         )
     }
 
-    func applyObservedConfiguration(
-        language: SyntaxLanguage,
-        isEditable: Bool,
-        lineWrappingEnabled: Bool,
-        theme: SyntaxEditorTheme,
-        drawsBackground: Bool,
-        fontSizeDelta: Int,
-        forceLanguageRefresh: Bool = false,
-        schedulesHighlight: Bool = true
-    ) {
+    func applyObservedConfiguration(schedulesHighlight: Bool = true) {
+        let language = model.language
+        let theme = model.theme
+        let fontSizeDelta = model.fontSizeDelta
+        let lineWrappingEnabled = model.lineWrappingEnabled
+        let drawsBackground = model.drawsBackground
         let lineWrappingChanged = lastAppliedLineWrappingEnabled != lineWrappingEnabled
         lastAppliedLineWrappingEnabled = lineWrappingEnabled
 
@@ -197,8 +137,8 @@ extension SyntaxEditorView {
             resetHorizontalContentOffset()
         }
 
-        let languageChanged = forceLanguageRefresh || lastAppliedLanguageIdentifier != language.syntaxHighlightCacheKey
-        lastAppliedLanguageIdentifier = language.syntaxHighlightCacheKey
+        let languageChanged = lastAppliedLanguage != language
+        lastAppliedLanguage = language
 
         updateTypingAttributes()
         if baseFontChanged {

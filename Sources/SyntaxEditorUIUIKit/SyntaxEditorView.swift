@@ -1,5 +1,4 @@
 #if canImport(UIKit)
-import ObservationBridge
 import SyntaxEditorCore
 import SyntaxEditorUICommon
 import UIKit
@@ -49,7 +48,7 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
     var isApplyingModel = false
     var isApplyingUndoRedo: Bool { guardedUndoManager.isApplyingEdit }
     var isApplyingCommandSelection = false
-    var lastAppliedLanguageIdentifier: String?
+    var lastAppliedLanguage: SyntaxLanguage?
     var matchedBracketRanges: [NSRange] = []
     var lastAppliedLineWrappingEnabled: Bool
     var lastAppliedTheme: SyntaxEditorTheme
@@ -81,8 +80,7 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
     var keyboardAccessoryModel: SyntaxEditorKeyboardAccessoryModel?
     var keyboardAccessoryView: UIView?
     #endif
-    var modelObservation: PortableObservationTracking.Token?
-    var modelConfigurationObservation: PortableObservationTracking.Token?
+    var modelObservation: EditorModelObservation?
     /// Whether the editor installs a native find interaction.
     ///
     /// The default is `true`. Setting this value to `false` ends active search,
@@ -151,7 +149,6 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
         self.lastAppliedThemeAppearance = nil
         self.lastAppliedFontSizeDelta = model.fontSizeDelta
         self.lastAppliedDocumentRevision = model.textRevision
-        self.lastAppliedLanguageIdentifier = model.language.syntaxHighlightCacheKey
 
         super.init(frame: .zero)
 
@@ -160,7 +157,7 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
         configureScrollView()
         configureUndoObservation()
         configureTraitChangeObservation()
-        startModelObservation(schedulesInitialHighlight: false)
+        startModelObservation()
     }
 
     @available(*, unavailable)
@@ -169,7 +166,7 @@ public final class SyntaxEditorView: UIScrollView, UITextInput, UITextInputTrait
     }
 
     isolated deinit {
-        cancelModelObservations()
+        modelObservation?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
 }

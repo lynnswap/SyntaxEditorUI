@@ -1,6 +1,5 @@
 #if canImport(AppKit)
   import AppKit
-  import ObservationBridge
   import SyntaxEditorCore
   import SyntaxEditorUICommon
 
@@ -46,7 +45,7 @@
     var didUpdateSyntaxRendering: (([NSRange]) -> Void)?
     var isApplyingModel = false
     var isApplyingHighlight = false
-    var lastAppliedLanguageIdentifier: String?
+    var lastAppliedLanguage: SyntaxLanguage?
     var pendingUndoSelection: NSRange?
     var pendingHighlightEdit: PendingHighlightEdit?
     /// A result that arrived while text was selected. Recoloring under a
@@ -63,8 +62,7 @@
     var lastAppliedThemeAppearance: SyntaxEditorTheme.Appearance?
     var lastAppliedFontSizeDelta: Int
     var lastAppliedDocumentRevision = 0
-    var modelObservation: PortableObservationTracking.Token?
-    var modelConfigurationObservation: PortableObservationTracking.Token?
+    var modelObservation: EditorModelObservation?
     var isRetilingForContentInsetsChange = false
 
     var scrollView: NSScrollView { self }
@@ -149,7 +147,7 @@
 
       configureScrollView()
       configureTextView()
-      startModelObservation(schedulesInitialHighlight: false)
+      startModelObservation()
     }
 
     /// Switches the editor to another model instance.
@@ -162,13 +160,10 @@
     public func update(model nextModel: SyntaxEditorModel) {
       guard model !== nextModel else { return }
 
-      cancelModelObservations()
-      guardedUndoManager.discardEdits(for: self, replacingDocument: true)
-      commandEngine.invalidateTransientState()
+      modelObservation?.cancel()
       clearHighlightCache()
       model = nextModel
-      synchronizeReboundModel()
-      startModelObservation(schedulesInitialHighlight: false, skipsInitialModelDelivery: true)
+      startModelObservation()
     }
 
     public override func layout() {
@@ -245,7 +240,7 @@
     }
 
     isolated deinit {
-      cancelModelObservations()
+      modelObservation?.cancel()
     }
 
   }

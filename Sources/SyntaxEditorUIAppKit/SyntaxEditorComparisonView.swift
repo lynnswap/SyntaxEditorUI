@@ -24,7 +24,7 @@ public final class SyntaxEditorComparisonView: NSView {
     var configurationObservation: PortableObservationTracking.Token?
     var refreshTask: Task<Void, Never>?
     private var needsAppearanceRefresh = false
-    private var displayedContent: ContentIdentity?
+    private var displayedContent: SyntaxEditorComparisonModel.ContentIdentity?
     var displayedSelection: Int?
     private var needsDividerPosition = false
     private var dividerFraction: CGFloat = 0.5
@@ -33,23 +33,7 @@ public final class SyntaxEditorComparisonView: NSView {
     /// Called each time a refresh is scheduled.
     var didScheduleRefresh: (() -> Void)?
 
-    private struct ContentIdentity: Equatable {
-        let originalRevision: Int
-        let modifiedRevision: Int
-        let isReady: Bool
-        let presentation: SyntaxEditorComparisonModel.Presentation
-    }
-
-    private var currentContentIdentity: ContentIdentity {
-        ContentIdentity(
-            originalRevision: model.original.textRevision,
-            modifiedRevision: model.modified.textRevision,
-            isReady: model.changes != nil,
-            presentation: model.presentation
-        )
-    }
-
-    var hasUnappliedComparisonContent: Bool { displayedContent != currentContentIdentity }
+    var hasUnappliedComparisonContent: Bool { displayedContent != model.contentIdentity }
 
     var displayedPresentation: SyntaxEditorComparisonModel.Presentation { displayedContent?.presentation ?? model.presentation }
 
@@ -164,11 +148,8 @@ public final class SyntaxEditorComparisonView: NSView {
     private func startObservation() {
         let model = model
         comparisonObservation = withPortableContinuousObservation { [weak self, model] _ in
-            _ = model.original.textRevision
+            _ = model.contentIdentity
             _ = model.original.selectedRange
-            _ = model.modified.textRevision
-            _ = model.changes
-            _ = model.presentation
             _ = model.selectedChangeIndex
             self?.scheduleRefresh()
         }
@@ -195,7 +176,7 @@ public final class SyntaxEditorComparisonView: NSView {
     }
 
     private func refreshComparison() {
-        let identity = currentContentIdentity
+        let identity = model.contentIdentity
         let changes = model.changes ?? []
         let selection = model.selectedChangeIndex
         let selectionChanged = selection != displayedSelection
