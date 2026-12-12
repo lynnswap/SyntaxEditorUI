@@ -43,8 +43,8 @@ extension EditorTextSystem {
 }
 
 package struct TextRangeIntersectionIndex {
-    private let ranges: [NSRange]
-    private let prefixMaxUpperBounds: [Int]
+    private var ranges: [NSRange]
+    private var prefixMaxUpperBounds: [Int]
 
     package init(ranges: [NSRange] = [], utf16Length: Int) {
         var normalized: [NSRange] = []
@@ -75,6 +75,46 @@ package struct TextRangeIntersectionIndex {
 
     package var isEmpty: Bool {
         ranges.isEmpty
+    }
+
+    package mutating func insert(_ range: NSRange) -> Bool {
+        if let last = ranges.last, last.location >= range.location {
+            let index = insertionIndex(for: range)
+            guard index == ranges.count || ranges[index] != range else { return false }
+            ranges.insert(range, at: index)
+            prefixMaxUpperBounds.insert(0, at: index)
+            updateUpperBounds(from: index)
+        } else {
+            ranges.append(range)
+            prefixMaxUpperBounds.append(max(prefixMaxUpperBounds.last ?? 0, range.upperBound))
+        }
+        return true
+    }
+
+    package mutating func remove(_ range: NSRange) -> Bool {
+        let index = insertionIndex(for: range)
+        guard index < ranges.count, ranges[index] == range else { return false }
+        ranges.remove(at: index)
+        prefixMaxUpperBounds.remove(at: index)
+        updateUpperBounds(from: index)
+        return true
+    }
+
+    private func insertionIndex(for range: NSRange) -> Int {
+        var index = firstRangeIndex(withLocationAtLeast: range.location)
+        while index < ranges.count, ranges[index].location == range.location, ranges[index].length < range.length {
+            index += 1
+        }
+        return index
+    }
+
+    private mutating func updateUpperBounds(from start: Int) {
+        var upper = start > 0 ? prefixMaxUpperBounds[start - 1] : 0
+        for index in start..<ranges.count {
+            upper = max(upper, ranges[index].upperBound)
+            if prefixMaxUpperBounds[index] == upper { break }
+            prefixMaxUpperBounds[index] = upper
+        }
     }
 
     package func ranges(intersecting targetRange: NSRange) -> [NSRange] {

@@ -15,22 +15,11 @@ extension SyntaxEditorView {
         for fragmentView: SyntaxEditorView.TextLayoutFragmentView,
         layoutFragmentFrame: CGRect
     ) {
-        let foundRects: [CGRect]
-        let highlightedRects: [CGRect]
-        if findFoundRanges.isEmpty && findHighlightedRanges.isEmpty {
-            foundRects = []
-            highlightedRects = []
-        } else {
-            let fragmentRange = textSystem.utf16Range(for: fragmentView.layoutFragment)
-            foundRects = textHighlightRects(
-                in: layoutFragmentFrame,
-                ranges: TextLayoutGeometry.ranges(findFoundRanges, intersecting: fragmentRange)
-            )
-            highlightedRects = textHighlightRects(
-                in: layoutFragmentFrame,
-                ranges: TextLayoutGeometry.ranges(findHighlightedRanges, intersecting: fragmentRange)
-            )
-        }
+        let matches: (found: [NSRange], highlighted: [NSRange]) = findMatches.isEmpty
+            ? (found: [], highlighted: [])
+            : findDecorationRanges(in: textSystem.utf16Range(for: fragmentView.layoutFragment))
+        let foundRects = textHighlightRects(in: layoutFragmentFrame, ranges: matches.found)
+        let highlightedRects = textHighlightRects(in: layoutFragmentFrame, ranges: matches.highlighted)
         let foundColor = foundRects.isEmpty
             ? nil
             : UIColor
@@ -57,50 +46,43 @@ extension SyntaxEditorView {
             fragmentView.setNeedsDisplay()
         }
     }
-    func decorateFindTextRange(_ range: NSRange, style: UITextSearchFoundTextStyle) {
-        let clampedRange = clampedTextRange(range)
-        guard clampedRange.length > 0 else { return }
 
-        switch style {
-        case .normal:
-            guard findFoundRanges.contains(clampedRange) || findHighlightedRanges.contains(clampedRange) else {
-                return
+    func findDecorationRanges(in fragmentRange: NSRange) -> (found: [NSRange], highlighted: [NSRange]) {
+        var found: [NSRange] = []
+        var highlighted: [NSRange] = []
+        for match in findMatches.sourceRanges(intersecting: fragmentRange) {
+            let clipped = NSIntersectionRange(match, fragmentRange)
+            if findHighlightedRanges.contains(match) {
+                highlighted.append(clipped)
+            } else {
+                found.append(clipped)
             }
-            findFoundRanges.removeAll { $0 == clampedRange }
-            findHighlightedRanges.removeAll { $0 == clampedRange }
-        case .found:
-            guard !findFoundRanges.contains(clampedRange) || findHighlightedRanges.contains(clampedRange) else {
-                return
-            }
-            findFoundRanges.removeAll { $0 == clampedRange }
-            findHighlightedRanges.removeAll { $0 == clampedRange }
-            findFoundRanges.append(clampedRange)
-        case .highlighted:
-            guard findFoundRanges.contains(clampedRange) || !findHighlightedRanges.contains(clampedRange) else {
-                return
-            }
-            findFoundRanges.removeAll { $0 == clampedRange }
-            findHighlightedRanges.removeAll { $0 == clampedRange }
-            findHighlightedRanges.append(clampedRange)
-        @unknown default:
-            guard !findFoundRanges.contains(clampedRange) || findHighlightedRanges.contains(clampedRange) else {
-                return
-            }
-            findFoundRanges.removeAll { $0 == clampedRange }
-            findHighlightedRanges.removeAll { $0 == clampedRange }
-            findFoundRanges.append(clampedRange)
         }
+        return (found, highlighted)
+    }
 
-        invalidateFindDecorationRanges([clampedRange])
+    func decorateFindTextRange(_ range: NSRange, style: UITextSearchFoundTextStyle) {
+        let range = clampedTextRange(range)
+        guard range.length > 0 else { return }
+
+        if style == .normal {
+            guard findMatches.remove(range) else { return }
+            findHighlightedRanges.remove(range)
+        } else {
+            let inserted = findMatches.insert(range)
+            let changed = style == .highlighted
+                ? findHighlightedRanges.insert(range).inserted
+                : findHighlightedRanges.remove(range) != nil
+            guard inserted || changed else { return }
+        }
+        invalidateFindDecorations()
     }
 
     func clearFindDecorations() {
-        let previousRanges = findFoundRanges + findHighlightedRanges
-        guard !previousRanges.isEmpty else { return }
-
-        findFoundRanges.removeAll()
+        guard !findMatches.isEmpty else { return }
+        findMatches = TextRangeIntersectionIndex(utf16Length: 0)
         findHighlightedRanges.removeAll()
-        invalidateFindDecorationRanges(previousRanges)
+        invalidateFindDecorations()
     }
 
     func beginFindDecorationBatch() {
@@ -110,23 +92,15 @@ extension SyntaxEditorView {
     func endFindDecorationBatch() {
         guard findDecorationBatchDepth > 0 else { return }
         findDecorationBatchDepth -= 1
-        guard findDecorationBatchDepth == 0 else { return }
-
-        let ranges = pendingFindDecorationInvalidationRanges
-        pendingFindDecorationInvalidationRanges.removeAll(keepingCapacity: true)
-        guard !ranges.isEmpty else { return }
-
-        setNeedsDisplayForTextRanges(ranges)
+        guard findDecorationBatchDepth == 0, needsFindDecorationUpdate else { return }
+        needsFindDecorationUpdate = false
         updateFindHighlightFragmentViews()
     }
 
-    func invalidateFindDecorationRanges(_ ranges: [NSRange]) {
-        guard !ranges.isEmpty else { return }
-
+    private func invalidateFindDecorations() {
         if findDecorationBatchDepth > 0 {
-            pendingFindDecorationInvalidationRanges.append(contentsOf: ranges)
+            needsFindDecorationUpdate = true
         } else {
-            setNeedsDisplayForTextRanges(ranges)
             updateFindHighlightFragmentViews()
         }
     }
