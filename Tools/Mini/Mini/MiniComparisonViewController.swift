@@ -1,4 +1,3 @@
-import ObservationBridge
 import SyntaxEditorUI
 
 #if canImport(UIKit)
@@ -13,7 +12,6 @@ final class MiniComparisonViewController: UIViewController {
     private let previousButton = UIButton(type: .system)
     private let nextButton = UIButton(type: .system)
     private let referenceButton = UIButton(type: .system)
-    private var observation: PortableObservationTracking.Token?
 
     init(model: MiniEditorSession, editorViewController: SyntaxEditorComparisonViewController) {
         self.model = model
@@ -23,8 +21,6 @@ final class MiniComparisonViewController: UIViewController {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
-
-    isolated deinit { observation?.cancel() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -91,7 +87,7 @@ final class MiniComparisonViewController: UIViewController {
         ])
         editorViewController.didMove(toParent: self)
 
-        observation = withPortableContinuousObservation { [weak self] _ in
+        model.observe { [weak self] model in
             guard let self else { return }
             presentationControl.selectedSegmentIndex = model.presentationIndex
             statusLabel.text = model.comparisonStatus
@@ -121,7 +117,6 @@ final class MiniComparisonViewController: NSViewController {
     private let previousButton = NSButton(title: "Previous", target: nil, action: nil)
     private let nextButton = NSButton(title: "Next", target: nil, action: nil)
     private let referenceButton = NSPopUpButton(frame: .zero, pullsDown: true)
-    private var observation: PortableObservationTracking.Token?
 
     init(model: MiniEditorSession, editorViewController: SyntaxEditorComparisonViewController) {
         self.model = model
@@ -131,8 +126,6 @@ final class MiniComparisonViewController: NSViewController {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
-
-    isolated deinit { observation?.cancel() }
 
     override func loadView() { view = NSView() }
 
@@ -198,7 +191,7 @@ final class MiniComparisonViewController: NSViewController {
             editorView.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor),
         ])
 
-        observation = withPortableContinuousObservation { [weak self] _ in
+        model.observe { [weak self] model in
             guard let self else { return }
             presentationControl.selectedSegment = model.presentationIndex
             statusLabel.stringValue = model.comparisonStatus

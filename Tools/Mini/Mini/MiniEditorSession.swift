@@ -29,6 +29,14 @@ final class MiniEditorSession {
         )
     }
 
+    func observe(_ update: @escaping @MainActor (MiniEditorSession) -> Void) {
+        withObservationTracking {
+            update(self)
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.observe(update) }
+        }
+    }
+
     var currentPreset: MiniPreviewPreset {
         MiniPreviewPreset.preset(for: selectedPresetID) ?? .javascript
     }
