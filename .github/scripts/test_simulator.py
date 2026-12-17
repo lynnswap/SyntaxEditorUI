@@ -16,11 +16,17 @@ class SimulatorTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.state = Path(self.temporary.name) / "state.json"
         self.environment = Path(self.temporary.name) / "environment"
+
+        def runtime(version, available=True, device="iPhone-17"):
+            return {
+                "version": version, "isAvailable": available,
+                "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-" + version.replace(".", "-"),
+                "supportedDeviceTypes": [{"identifier": "com.apple.CoreSimulator.SimDeviceType." + device}],
+            }
+
         self.inventory = json.dumps({"runtimes": [
-            {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-10-1", "version": "26.10.1", "isAvailable": True},
-            {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-9", "version": "26.9", "isAvailable": True},
-            {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-11", "version": "26.11", "isAvailable": False},
-            {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-3", "version": "27.3", "isAvailable": True},
+            runtime("26.10.1"), runtime("26.9"), runtime("26.11", available=False),
+            runtime("26.12", device="iPhone-Duo"), runtime("27.3"),
         ]})
 
     def test_preparation_starts_boot_without_waiting_and_uses_a_new_owned_device(self):
