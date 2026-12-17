@@ -17,12 +17,24 @@ class SimulatorTests(unittest.TestCase):
         self.state = Path(self.temporary.name) / "state.json"
         self.environment = Path(self.temporary.name) / "environment"
 
+        def runtime(version, available=True, device="iPhone-17"):
+            return {
+                "version": version, "isAvailable": available,
+                "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-" + version.replace(".", "-"),
+                "supportedDeviceTypes": [{"identifier": "com.apple.CoreSimulator.SimDeviceType." + device}],
+            }
+
+        self.inventory = json.dumps({"runtimes": [
+            runtime("26.10.1"), runtime("26.9"), runtime("26.11", available=False),
+            runtime("26.12", device="iPhone-Duo"), runtime("27.3"),
+        ]})
+
     def test_preparation_starts_boot_without_waiting_and_uses_a_new_owned_device(self):
-        with patch.object(simulator, "simctl", side_effect=["owned\n", ""]) as command:
+        with patch.object(simulator, "simctl", side_effect=[self.inventory, "owned\n", ""]) as command:
             simulator.prepare(self.state, self.environment)
-        self.assertEqual(command.call_args_list[0].args, (
+        self.assertEqual(command.call_args_list[1].args, (
             "create", "CI test simulator", "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
-            "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+            "com.apple.CoreSimulator.SimRuntime.iOS-26-10-1",
         ))
         self.assertEqual(command.call_args_list[-1].args, ("boot", "owned"))
         self.assertEqual(json.loads(self.state.read_text()), {"udid": "owned"})
@@ -35,7 +47,7 @@ class SimulatorTests(unittest.TestCase):
         self.assertFalse(self.state.exists())
 
     def test_boot_failure_keeps_the_owned_identifier_for_cleanup(self):
-        with patch.object(simulator, "simctl", side_effect=["owned", subprocess.CalledProcessError(1, "boot")]):
+        with patch.object(simulator, "simctl", side_effect=[self.inventory, "owned", subprocess.CalledProcessError(1, "boot")]):
             with self.assertRaises(subprocess.CalledProcessError):
                 simulator.prepare(self.state, self.environment)
         with patch.object(simulator, "simctl") as command:

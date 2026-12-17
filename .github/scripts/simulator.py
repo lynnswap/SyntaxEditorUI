@@ -18,9 +18,19 @@ def simctl(*arguments, timeout=60, capture=False):
 
 
 def prepare(state_path, environment_path):
+    device_type = "com.apple.CoreSimulator.SimDeviceType.iPhone-17"
+    runtimes = json.loads(simctl("list", "runtimes", "--json", capture=True))["runtimes"]
+    available = [
+        runtime for runtime in runtimes if runtime["isAvailable"]
+        and runtime["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-26-")
+        and any(item["identifier"] == device_type for item in runtime["supportedDeviceTypes"])
+    ]
+    if not available:
+        raise ValueError(f"No available iOS 26.x Simulator runtime supports {device_type}")
+    runtime = max(available, key=lambda item: tuple(map(int, item["version"].split("."))))
     udid = simctl(
-        "create", "CI test simulator", "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
-        "com.apple.CoreSimulator.SimRuntime.iOS-26-5", capture=True,
+        "create", "CI test simulator", device_type,
+        runtime["identifier"], capture=True,
     ).strip()
     # Save ownership before boot so failed builds and cancellation can still clean up.
     state_path.write_text(json.dumps({"udid": udid}) + "\n")

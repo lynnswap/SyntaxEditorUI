@@ -61,7 +61,7 @@ jobs:
       - name: Test Simulator helper
         run: python3 -m unittest discover -s .github/scripts -p 'test_simulator.py'
 
-      - name: Start an iPhone 17 on iOS 26.5
+      - name: Start an iPhone 17 on the latest iOS 26.x runtime
         run: python3 .github/scripts/simulator.py prepare
 
       - name: Build iOS tests
