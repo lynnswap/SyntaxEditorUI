@@ -43,7 +43,7 @@ To compare a reference with an existing document, create `SyntaxEditorComparison
 
 ## Documentation
 
-See the [DocC documentation](https://lynnswap.github.io/SyntaxEditorUI/) for platform integration, language and theme configuration, editing commands, and API references.
+See the [DocC documentation](https://lynns-lab.github.io/SyntaxEditorUI/) for platform integration, language and theme configuration, editing commands, and API references.
 
 For upgrades from an earlier release, see [Migration notes](Documentation/SyntaxEditorUI.docc/Migration.md).
 

@@ -61,4 +61,4 @@ Keep README focused on installation and the first editor. Put detailed usage and
 
 The documentation workflow deploys after every push to `main` and can also be run manually on `main`. Configure the repository's GitHub Pages source as **GitHub Actions** before the first deployment.
 
-The published site is served at [SyntaxEditorUI documentation](https://lynnswap.github.io/SyntaxEditorUI/).
+The published site is served at [SyntaxEditorUI documentation](https://lynns-lab.github.io/SyntaxEditorUI/).
