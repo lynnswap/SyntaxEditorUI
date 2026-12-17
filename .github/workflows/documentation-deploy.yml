@@ -15,15 +15,16 @@ concurrency:
 jobs:
   build:
     name: Build UIKit and AppKit documentation
-    if: github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    if: github.repository_id == '1170496027' && github.repository_owner_id == '350999201' && github.ref == 'refs/heads/main'
+    runs-on: xcode-runnerkit-public
     timeout-minutes: 30
     permissions:
       contents: read
       pages: read
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
     steps:
+      - name: Verify Xcode 27.3 in the public VM
+        run: xcodebuild -version | grep -Fx 'Xcode 27.3'
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,10 +39,21 @@ jobs:
           DOCS_BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: ./Tools/build-documentation.sh "$RUNNER_TEMP/documentation-site" "$DOCS_BASE_PATH"
 
+      - name: Archive Pages artifact
+        run: |
+          COPYFILE_DISABLE=1 tar \
+            -C "$RUNNER_TEMP/documentation-site" \
+            -cf "$RUNNER_TEMP/artifact.tar" \
+            --exclude='.?*' \
+            .
+
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          path: ${{ runner.temp }}/documentation-site
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+          if-no-files-found: error
 
   deploy:
     name: Deploy to GitHub Pages
