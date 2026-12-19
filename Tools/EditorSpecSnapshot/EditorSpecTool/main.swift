@@ -7,6 +7,7 @@ import AppKit
 #endif
 
 #if canImport(SourceEditor) && canImport(SourceModelSupport) && canImport(SymbolCache) && canImport(SymbolCacheIndexing) && canImport(SymbolCacheSupport)
+import ABIBridge
 import SourceEditor
 import SourceModelSupport
 import SymbolCache
@@ -45,13 +46,42 @@ private struct SnapshotRange: Codable, Hashable, Sendable {
     var upperBound: Int {
         location + length
     }
+}
 
-    func contains(_ other: SnapshotRange) -> Bool {
-        location <= other.location && other.upperBound <= upperBound
+private protocol RangedToken {
+    var range: SnapshotRange { get }
+}
+
+/// Comparison segments arrive in source order. Keep the original offsets so
+/// overlapping captures retain their precedence even for unsorted input.
+private struct TokenCursor<Token: RangedToken> {
+    typealias Entry = (offset: Int, element: Token)
+
+    private let tokens: [Token]
+    private var pending: ArraySlice<Int>
+    private var active: [Int] = []
+
+    init(_ tokens: [Token]) {
+        self.tokens = tokens
+        pending = tokens.indices.sorted { tokens[$0].range.location < tokens[$1].range.location }[...]
+    }
+
+    mutating func token(covering range: SnapshotRange, by precedes: (Entry, Entry) -> Bool) -> Token? {
+        while let next = pending.first, tokens[next].range.location <= range.location {
+            active.append(next)
+            pending.removeFirst()
+        }
+        active.removeAll { tokens[$0].range.upperBound < range.upperBound }
+        let index = active.min { precedes(($0, tokens[$0]), ($1, tokens[$1])) }
+        return index.map { tokens[$0] }
+    }
+
+    mutating func lastToken(covering range: SnapshotRange) -> Token? {
+        token(covering: range) { $0.offset > $1.offset }
     }
 }
 
-private struct EditorTokenRecord: Codable, Sendable {
+private struct EditorTokenRecord: RangedToken, Codable, Sendable {
     let range: SnapshotRange
     let text: String
     let syntaxID: String
@@ -59,7 +89,7 @@ private struct EditorTokenRecord: Codable, Sendable {
     let rawCaptureName: String
 }
 
-private struct SourceModelTokenRecord: Codable, Sendable {
+private struct SourceModelTokenRecord: RangedToken, Codable, Sendable {
     let range: SnapshotRange
     let text: String
     let syntaxID: String
@@ -77,7 +107,7 @@ private struct RenderedColorRecord: Codable, Equatable, Sendable {
     let colorSpace: String
 }
 
-private struct XcodeRenderedTokenRecord: Codable, Sendable {
+private struct XcodeRenderedTokenRecord: RangedToken, Codable, Sendable {
     let range: SnapshotRange
     let text: String
     let syntaxID: String
@@ -96,7 +126,7 @@ private struct XcodeSemanticTokenRecord: Codable, Sendable {
     let color: RenderedColorRecord
 }
 
-private struct XcodeClassificationTokenRecord: Codable, Sendable {
+private struct XcodeClassificationTokenRecord: RangedToken, Codable, Sendable {
     let range: SnapshotRange
     let text: String
     let tokenType: String
@@ -104,7 +134,7 @@ private struct XcodeClassificationTokenRecord: Codable, Sendable {
     let syntaxID: String
 }
 
-private struct EditorRenderedTokenRecord: Codable, Sendable {
+private struct EditorRenderedTokenRecord: RangedToken, Codable, Sendable {
     let range: SnapshotRange
     let text: String
     let syntaxID: String
@@ -148,25 +178,11 @@ private struct DiffSummary: Codable, Sendable {
     let matches: Int
 }
 
-private struct RenderedDiffOutput: Codable, Sendable {
+private struct DiffOutput<Record: Codable & Sendable>: Codable, Sendable {
     let source: [String: String]
     let summary: DiffSummary
-    let differences: [RenderedDiffRecord]
-    let matches: [RenderedDiffRecord]
-}
-
-private struct ClassificationDiffOutput: Codable, Sendable {
-    let source: [String: String]
-    let summary: DiffSummary
-    let differences: [ClassificationDiffRecord]
-    let matches: [ClassificationDiffRecord]
-}
-
-private struct DiffOutput: Codable, Sendable {
-    let source: [String: String]
-    let summary: DiffSummary
-    let differences: [DiffRecord]
-    let matches: [DiffRecord]
+    let differences: [Record]
+    let matches: [Record]
 }
 
 private struct XcodeRenderedTokenOutput: Codable, Sendable {
@@ -288,14 +304,7 @@ private enum EditorSpecTool {
     private static func xcodeRenderedTokenOutput(options: Options) async throws -> XcodeRenderedTokenOutput {
         let source = try sourceText(options.filePath)
         return XcodeRenderedTokenOutput(
-            source: sourceMetadata(
-                filePath: options.filePath,
-                language: options.language,
-                xcodePath: options.xcodePath,
-                xcodeThemeName: options.xcodeThemeName,
-                appearance: options.appearanceName,
-                semanticDepth: options.semanticDepth
-            ),
+            source: sourceMetadata(options),
             tokens: try await xcodeRenderedTokens(options: options, source: source, includeText: options.includeText)
         )
     }
@@ -305,14 +314,7 @@ private enum EditorSpecTool {
         let source = try sourceText(options.filePath)
         let snapshot = try xcodeRenderedSnapshot(options: options, includeText: options.includeText)
         return XcodeRenderedTokenOutput(
-            source: sourceMetadata(
-                filePath: options.filePath,
-                language: options.language,
-                xcodePath: options.xcodePath,
-                xcodeThemeName: options.xcodeThemeName,
-                appearance: options.appearanceName,
-                semanticDepth: options.semanticDepth
-            ),
+            source: sourceMetadata(options),
             tokens: xcodeRenderedTokens(from: snapshot, source: source)
         )
     }
@@ -324,14 +326,7 @@ private enum EditorSpecTool {
 
         let source = try sourceText(options.filePath)
         return XcodeSemanticTokenOutput(
-            source: sourceMetadata(
-                filePath: options.filePath,
-                language: options.language,
-                xcodePath: options.xcodePath,
-                xcodeThemeName: options.xcodeThemeName,
-                appearance: options.appearanceName,
-                semanticDepth: options.semanticDepth
-            ),
+            source: sourceMetadata(options),
             tokens: try await xcodeSwiftSemanticTokens(options: options, source: source, includeText: options.includeText)
         )
     }
@@ -339,14 +334,7 @@ private enum EditorSpecTool {
     private static func xcodeClassificationTokenOutput(options: Options) async throws -> XcodeClassificationTokenOutput {
         let source = try sourceText(options.filePath)
         return XcodeClassificationTokenOutput(
-            source: sourceMetadata(
-                filePath: options.filePath,
-                language: options.language,
-                xcodePath: options.xcodePath,
-                xcodeThemeName: options.xcodeThemeName,
-                appearance: options.appearanceName,
-                semanticDepth: options.semanticDepth
-            ),
+            source: sourceMetadata(options),
             tokens: try await xcodeClassificationTokens(options: options, source: source, includeText: options.includeText)
         )
     }
@@ -391,67 +379,48 @@ private enum EditorSpecTool {
         FileHandle.standardOutput.write(Data("\n".utf8))
     }
 
-    private static func classificationDiffOutput(options: Options) async throws -> ClassificationDiffOutput {
-        let source = try sourceText(options.filePath)
-        let sourceLength = source.utf16.count
-        let xcodeTokens = try await xcodeClassificationTokens(options: options, source: source, includeText: true)
-        let editorTokens = try await editorTokens(source: source, language: options.language)
-        let boundaries = sortedClassificationBoundaries(
-            sourceUTF16Length: sourceLength,
-            xcodeTokens: xcodeTokens,
-            editorTokens: editorTokens
+    private static func compare<Reference: RangedToken, Editor: RangedToken, Record>(
+        source: String,
+        metadata: [String: String],
+        includeMatches: Bool,
+        includeSourceBounds: Bool = true,
+        referenceTokens: [Reference],
+        editorTokens: [Editor],
+        preferring: (TokenCursor<Reference>.Entry, TokenCursor<Reference>.Entry) -> Bool,
+        makeRecord: (SnapshotRange, String, Reference?, Editor?) -> (record: Record, matches: Bool)
+    ) throws -> DiffOutput<Record> {
+        let text = source as NSString
+        let boundaries = sortedBoundaries(
+            referenceTokens, editorTokens,
+            sourceLength: includeSourceBounds ? text.length : nil
         )
-
-        var differences: [ClassificationDiffRecord] = []
-        var matches: [ClassificationDiffRecord] = []
+        var reference = TokenCursor(referenceTokens)
+        var editor = TokenCursor(editorTokens)
+        var differences: [Record] = []
+        var matches: [Record] = []
         var matchCount = 0
-        var comparedSegments = 0
 
         for (start, end) in zip(boundaries, boundaries.dropFirst()) {
             let range = SnapshotRange(location: start, length: end - start)
-            guard range.length > 0 else { continue }
-            let text = try utf16Slice(source, range: range)
-            guard text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else {
-                continue
-            }
-
-            let xcodeToken = effectiveXcodeClassificationToken(in: xcodeTokens, covering: range)
-            let editorToken = effectiveEditorToken(in: editorTokens, covering: range)
-            let xcodeSyntaxID = xcodeToken?.syntaxID ?? "plain"
-            let editorSyntaxID = editorToken?.syntaxID ?? "plain"
-            comparedSegments += 1
-
-            let record = ClassificationDiffRecord(
-                range: range,
-                text: text,
-                xcodeSyntaxID: xcodeSyntaxID,
-                editorSyntaxID: editorSyntaxID,
-                xcode: xcodeToken,
-                editor: editorToken
+            let segment = try utf16Slice(text, range: range)
+            guard !segment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            let result = makeRecord(
+                range, segment,
+                reference.token(covering: range, by: preferring),
+                editor.lastToken(covering: range)
             )
-
-            guard xcodeSyntaxID == editorSyntaxID else {
-                differences.append(record)
-                continue
-            }
-
-            matchCount += 1
-            if options.includeMatches {
-                matches.append(record)
+            if result.matches {
+                matchCount += 1
+                if includeMatches { matches.append(result.record) }
+            } else {
+                differences.append(result.record)
             }
         }
 
-        return ClassificationDiffOutput(
-            source: sourceMetadata(
-                filePath: options.filePath,
-                language: options.language,
-                xcodePath: options.xcodePath,
-                xcodeThemeName: options.xcodeThemeName,
-                appearance: options.appearanceName,
-                semanticDepth: options.semanticDepth
-            ),
+        return DiffOutput(
+            source: metadata,
             summary: DiffSummary(
-                comparedSegments: comparedSegments,
+                comparedSegments: differences.count + matchCount,
                 differences: differences.count,
                 matches: matchCount
             ),
@@ -460,38 +429,74 @@ private enum EditorSpecTool {
         )
     }
 
-    private static func renderedDiffOutput(options: Options) async throws -> RenderedDiffOutput {
+    private static func classificationDiffOutput(options: Options) async throws -> DiffOutput<ClassificationDiffRecord> {
         let source = try sourceText(options.filePath)
-        let sourceLength = source.utf16.count
-        let xcodeTokens = try await xcodeRenderedTokens(options: options, source: source, includeText: true)
-        let editorTokens = try await editorRenderedTokens(source: source, language: options.language, appearance: options.appearance)
-        let boundaries = sortedRenderedBoundaries(sourceUTF16Length: sourceLength, xcodeTokens: xcodeTokens, editorTokens: editorTokens)
-        let xcodePlainColor = try xcodeThemeColorRecord(
-            syntaxID: "plain",
-            colors: xcodeThemeColors(
-                xcodePath: options.xcodePath,
-                xcodeThemeName: options.xcodeThemeName,
-                appearanceName: options.appearanceName
-            )
-        )
-
-        var differences: [RenderedDiffRecord] = []
-        var matches: [RenderedDiffRecord] = []
-        var matchCount = 0
-        var comparedSegments = 0
-
-        for (start, end) in zip(boundaries, boundaries.dropFirst()) {
-            let range = SnapshotRange(location: start, length: end - start)
-            guard range.length > 0 else { continue }
-            let text = try utf16Slice(source, range: range)
-            guard text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else {
-                continue
+        let xcodeTokens = try await xcodeClassificationTokens(options: options, source: source, includeText: true)
+        let editorTokens = try await editorTokens(source: source, language: options.language)
+        return try compare(
+            source: source,
+            metadata: sourceMetadata(options),
+            includeMatches: options.includeMatches,
+            referenceTokens: xcodeTokens,
+            editorTokens: editorTokens,
+            preferring: { a, b in
+                (a.element.range.length, a.element.tokenType, a.element.syntaxID, a.offset)
+                    < (b.element.range.length, b.element.tokenType, b.element.syntaxID, b.offset)
             }
+        ) { range, text, xcode, editor in
+            let record = ClassificationDiffRecord(
+                range: range,
+                text: text,
+                xcodeSyntaxID: xcode?.syntaxID ?? "plain",
+                editorSyntaxID: editor?.syntaxID ?? "plain",
+                xcode: xcode,
+                editor: editor
+            )
+            return (record, record.xcodeSyntaxID == record.editorSyntaxID)
+        }
+    }
 
-            let xcodeToken = effectiveXcodeRenderedToken(in: xcodeTokens, covering: range)
-            let editorToken = effectiveEditorRenderedToken(in: editorTokens, covering: range, source: source, language: options.language, appearance: options.appearance)
+    private static func renderedDiffOutput(options: Options) async throws -> DiffOutput<RenderedDiffRecord> {
+        let source = try sourceText(options.filePath)
+        let themeColors = try xcodeThemeColors(
+            xcodePath: options.xcodePath,
+            xcodeThemeName: options.xcodeThemeName,
+            appearanceName: options.appearanceName
+        )
+        let xcodeTokens = try await xcodeRenderedTokens(
+            options: options, source: source, includeText: true, themeColors: themeColors
+        )
+        let editorTokens = try await editorRenderedTokens(
+            source: source, language: options.language, appearance: options.appearance
+        )
+        let xcodePlainColor = try xcodeThemeColorRecord(syntaxID: "plain", colors: themeColors)
+        let plainCapture = EditorSourceSyntax.Capture.rawCaptureName(syntaxID: .plain, language: options.language)
+        let editorPlainColor = editorColorRecord(
+            syntaxID: "plain",
+            language: options.language,
+            fallbackLanguage: options.language,
+            appearance: options.appearance
+        )
+        return try compare(
+            source: source,
+            metadata: sourceMetadata(options),
+            includeMatches: options.includeMatches,
+            referenceTokens: xcodeTokens,
+            editorTokens: editorTokens,
+            preferring: { a, b in
+                (a.element.range.length, a.element.syntaxID, a.offset)
+                    < (b.element.range.length, b.element.syntaxID, b.offset)
+            }
+        ) { range, text, xcodeToken, editor in
+            let editorToken = editor ?? EditorRenderedTokenRecord(
+                range: range,
+                text: text,
+                syntaxID: "plain",
+                language: options.language.identifier,
+                rawCaptureName: plainCapture,
+                color: editorPlainColor
+            )
             let xcodeColor = xcodeToken?.color ?? xcodePlainColor
-            comparedSegments += 1
 
             let record = RenderedDiffRecord(
                 range: range,
@@ -504,109 +509,48 @@ private enum EditorSpecTool {
                 editor: editorToken
             )
 
-            guard xcodeColor.rgbaHex.lowercased() == editorToken.color.rgbaHex.lowercased() else {
-                differences.append(record)
-                continue
-            }
-
-            matchCount += 1
-            if options.includeMatches {
-                matches.append(record)
-            }
+            return (record, xcodeColor.rgbaHex.lowercased() == editorToken.color.rgbaHex.lowercased())
         }
-
-        return RenderedDiffOutput(
-            source: sourceMetadata(
-                filePath: options.filePath,
-                language: options.language,
-                xcodePath: options.xcodePath,
-                xcodeThemeName: options.xcodeThemeName,
-                appearance: options.appearanceName,
-                semanticDepth: options.semanticDepth
-            ),
-            summary: DiffSummary(
-                comparedSegments: comparedSegments,
-                differences: differences.count,
-                matches: matchCount
-            ),
-            differences: differences,
-            matches: matches
-        )
     }
 
-    private static func diffOutput(options: Options) async throws -> DiffOutput {
+    private static func diffOutput(options: Options) async throws -> DiffOutput<DiffRecord> {
         if options.language == .css {
             return try await diffOutputFromClassification(options: options)
         }
 
         let source = try sourceText(options.filePath)
-        let sourceLength = source.utf16.count
         let sourceSnapshot = try sourceModelSnapshot(options: options, includeText: true)
-        let sourceTokens = sourceModelTokens(from: sourceSnapshot, sourceUTF16Length: sourceLength)
+        let sourceTokens = sourceModelTokens(from: sourceSnapshot, sourceUTF16Length: source.utf16.count)
         let editorTokens = try await editorTokens(source: source, language: options.language)
-        let boundaries = sortedBoundaries(sourceTokens: sourceTokens, editorTokens: editorTokens)
-
-        var differences: [DiffRecord] = []
-        var matches: [DiffRecord] = []
-        var matchCount = 0
-        var comparedSegments = 0
-
-        for (start, end) in zip(boundaries, boundaries.dropFirst()) {
-            let range = SnapshotRange(location: start, length: end - start)
-            guard range.length > 0 else { continue }
-            let text = try utf16Slice(source, range: range)
-            guard text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else {
-                continue
-            }
-
-            let sourceToken = effectiveSourceModelToken(in: sourceTokens, covering: range)
-            let editorToken = effectiveEditorToken(in: editorTokens, covering: range)
-            let sourceSyntaxID = sourceToken?.syntaxID ?? "plain"
-            let editorSyntaxID = editorToken?.syntaxID ?? "plain"
-            comparedSegments += 1
-
-            guard sourceSyntaxID != editorSyntaxID else {
-                matchCount += 1
-                if options.includeMatches {
-                    matches.append(DiffRecord(
-                        range: range,
-                        text: text,
-                        sourceSyntaxID: sourceSyntaxID,
-                        editorSyntaxID: editorSyntaxID,
-                        sourceModel: sourceToken,
-                        editor: editorToken
-                    ))
-                }
-                continue
-            }
-
-            differences.append(DiffRecord(
-                range: range,
-                text: text,
-                sourceSyntaxID: sourceSyntaxID,
-                editorSyntaxID: editorSyntaxID,
-                sourceModel: sourceToken,
-                editor: editorToken
-            ))
-        }
-
-        return DiffOutput(
-            source: [
+        return try compare(
+            source: source,
+            metadata: [
                 "file": options.filePath,
                 "language": options.language.identifier,
                 "xcode": options.xcodePath,
             ],
-            summary: DiffSummary(
-                comparedSegments: comparedSegments,
-                differences: differences.count,
-                matches: matchCount
-            ),
-            differences: differences,
-            matches: matches
-        )
+            includeMatches: options.includeMatches,
+            includeSourceBounds: false,
+            referenceTokens: sourceTokens,
+            editorTokens: editorTokens,
+            preferring: { a, b in
+                (a.element.range.length, a.element.specificationIdentifier, a.element.tokenName, a.offset)
+                    < (b.element.range.length, b.element.specificationIdentifier, b.element.tokenName, b.offset)
+            }
+        ) { range, text, model, editor in
+            let record = DiffRecord(
+                range: range,
+                text: text,
+                sourceSyntaxID: model?.syntaxID ?? "plain",
+                editorSyntaxID: editor?.syntaxID ?? "plain",
+                sourceModel: model,
+                editor: editor
+            )
+            return (record, record.sourceSyntaxID == record.editorSyntaxID)
+        }
     }
 
-    private static func diffOutputFromClassification(options: Options) async throws -> DiffOutput {
+    private static func diffOutputFromClassification(options: Options) async throws -> DiffOutput<DiffRecord> {
         let classificationOutput = try await classificationDiffOutput(options: options)
         return DiffOutput(
             source: classificationOutput.source,
@@ -659,53 +603,31 @@ private enum EditorSpecTool {
     private static func xcodeRenderedTokens(
         options: Options,
         source: String,
-        includeText: Bool
+        includeText: Bool,
+        themeColors: [String: RenderedColorRecord]? = nil
     ) throws -> [XcodeRenderedTokenRecord] {
-        if options.language.identifier == SyntaxLanguage.swift.identifier {
-            return try xcodeSwiftSemanticTokens(options: options, source: source, includeText: includeText)
-                .map { token in
-                    XcodeRenderedTokenRecord(
-                        range: token.range,
-                        text: token.text,
-                        syntaxID: token.syntaxID,
-                        nodeType: nil,
-                        tokenType: token.tokenType,
-                        tokenModifiers: token.tokenModifiers,
-                        color: token.color
-                    )
-                }
+        guard sourceEditorClassificationSupports(language: options.language) else {
+            let snapshot = try xcodeRenderedSnapshot(options: options, includeText: includeText)
+            return xcodeRenderedTokens(from: snapshot, source: source)
         }
 
-        if options.language == .css || options.language == .objectiveC {
-            let classificationTokens = try xcodeClassificationTokens(
-                options: options,
-                source: source,
-                includeText: includeText
+        let tokens = try xcodeClassificationTokens(options: options, source: source, includeText: includeText)
+        let colors = try themeColors ?? xcodeThemeColors(
+            xcodePath: options.xcodePath,
+            xcodeThemeName: options.xcodeThemeName,
+            appearanceName: options.appearanceName
+        )
+        return try tokens.map { token in
+            XcodeRenderedTokenRecord(
+                range: token.range,
+                text: token.text,
+                syntaxID: token.syntaxID,
+                nodeType: nil,
+                tokenType: token.tokenType,
+                tokenModifiers: token.uiKind.map { [$0] } ?? (options.language == .swift ? [] : nil),
+                color: try xcodeThemeColorRecord(syntaxID: token.syntaxID, colors: colors)
             )
-            let xcodeThemeColors = try xcodeThemeColors(
-                xcodePath: options.xcodePath,
-                xcodeThemeName: options.xcodeThemeName,
-                appearanceName: options.appearanceName
-            )
-            return try classificationTokens
-                .map { token in
-                    XcodeRenderedTokenRecord(
-                        range: token.range,
-                        text: token.text,
-                        syntaxID: token.syntaxID,
-                        nodeType: nil,
-                        tokenType: token.tokenType,
-                        tokenModifiers: token.uiKind.map { [$0] },
-                        color: try xcodeThemeColorRecord(
-                            syntaxID: token.syntaxID,
-                            colors: xcodeThemeColors
-                        )
-                    )
-                }
         }
-
-        let snapshot = try xcodeRenderedSnapshot(options: options, includeText: includeText)
-        return xcodeRenderedTokens(from: snapshot, source: source)
     }
 
     @MainActor
@@ -731,18 +653,18 @@ private enum EditorSpecTool {
     }
 
     private static func editorTokens(source: String, language: SyntaxLanguage) async throws -> [EditorTokenRecord] {
-        try await SyntaxHighlighterEngine()
-            .render(source: source, language: language)
-            .map { token in
-                let range = SnapshotRange(location: token.range.location, length: token.range.length)
-                return EditorTokenRecord(
-                    range: range,
-                    text: try utf16Slice(source, range: range),
-                    syntaxID: token.syntaxID.rawValue,
-                    language: token.language?.identifier ?? language.identifier,
-                    rawCaptureName: token.rawCaptureName
-                )
-            }
+        let tokens = await SyntaxHighlighterEngine().render(source: source, language: language)
+        let text = source as NSString
+        return try tokens.map { token in
+            let range = SnapshotRange(location: token.range.location, length: token.range.length)
+            return EditorTokenRecord(
+                range: range,
+                text: try utf16Slice(text, range: range),
+                syntaxID: token.syntaxID.rawValue,
+                language: token.language?.identifier ?? language.identifier,
+                rawCaptureName: token.rawCaptureName
+            )
+        }
     }
 
     private static func editorRenderedTokens(
@@ -750,19 +672,27 @@ private enum EditorSpecTool {
         language: SyntaxLanguage,
         appearance: SyntaxEditorTheme.Appearance
     ) async throws -> [EditorRenderedTokenRecord] {
-        try await editorTokens(source: source, language: language).map { token in
-            EditorRenderedTokenRecord(
+        struct ColorKey: Hashable {
+            let language: String
+            let syntaxID: String
+        }
+        var colors: [ColorKey: RenderedColorRecord] = [:]
+        return try await editorTokens(source: source, language: language).map { token in
+            let key = ColorKey(language: token.language, syntaxID: token.syntaxID)
+            let color = colors[key] ?? editorColorRecord(
+                syntaxID: token.syntaxID,
+                language: SyntaxLanguage(identifier: token.language) ?? language,
+                fallbackLanguage: language,
+                appearance: appearance
+            )
+            colors[key] = color
+            return EditorRenderedTokenRecord(
                 range: token.range,
                 text: token.text,
                 syntaxID: token.syntaxID,
                 language: token.language,
                 rawCaptureName: token.rawCaptureName,
-                color: editorColorRecord(
-                    syntaxID: token.syntaxID,
-                    language: SyntaxLanguage(identifier: token.language) ?? language,
-                    fallbackLanguage: language,
-                    appearance: appearance
-                )
+                color: color
             )
         }
     }
@@ -781,7 +711,7 @@ private enum EditorSpecTool {
             )
         }
 
-        guard options.language == .css || options.language == .objectiveC else {
+        guard sourceEditorClassificationSupports(language: options.language) else {
             throw ToolError.invalidLanguage(options.language.identifier)
         }
 
@@ -835,7 +765,7 @@ private enum EditorSpecTool {
         includeText: Bool
     ) throws -> [XcodeClassificationTokenRecord] {
         #if canImport(SourceEditor) && canImport(SourceModelSupport) && canImport(SymbolCache) && canImport(SymbolCacheIndexing) && canImport(SymbolCacheSupport)
-        let dataSource = sourceEditorSwiftDataSource(options: options, source: source)
+        let dataSource = try sourceEditorSwiftDataSource(options: options, source: source)
         return try sourceEditorClassificationTokens(dataSource: dataSource, source: source, includeText: includeText)
         #else
         throw ToolError.xcodeTool("SourceEditor.framework token probe is available on macOS only.")
@@ -849,12 +779,7 @@ private enum EditorSpecTool {
         includeText: Bool
     ) throws -> [XcodeClassificationTokenRecord] {
         #if canImport(SourceEditor) && canImport(SourceModelSupport) && canImport(SymbolCache) && canImport(SymbolCacheIndexing) && canImport(SymbolCacheSupport)
-        let dataSource: SourceEditorDataSource
-        if options.language == .objectiveC {
-            dataSource = try sourceEditorObjectiveCDataSource(options: options, source: source)
-        } else {
-            dataSource = try sourceEditorGenericDataSource(options: options, source: source)
-        }
+        let dataSource = try sourceEditorGenericDataSource(options: options, source: source)
         return try sourceEditorClassificationTokens(dataSource: dataSource, source: source, includeText: includeText)
         #else
         throw ToolError.xcodeTool("SourceEditor.framework token probe is available on macOS only.")
@@ -867,12 +792,12 @@ private enum EditorSpecTool {
         source: String,
         includeText: Bool
     ) throws -> [XcodeClassificationTokenRecord] {
-        let lineStarts = utf16LineStartOffsets(source)
+        let text = source as NSString
+        let lineStarts = utf16LineStartOffsets(text)
         let buffer: SourceEditorBuffer = dataSource
         let tokenProvider = dataSource.languageService
 
         var records: [XcodeClassificationTokenRecord] = []
-        var seenRanges = Set<SnapshotRange>()
         for line in 0..<buffer.lineCount {
             guard line < lineStarts.count else {
                 continue
@@ -895,10 +820,9 @@ private enum EditorSpecTool {
                     length: lineRange.upperBound - lineRange.lowerBound
                 )
                 let info = sourceEditorTokenInfo(semanticToken)
-                seenRanges.insert(range)
                 records.append(XcodeClassificationTokenRecord(
                     range: range,
-                    text: includeText ? ((try? utf16Slice(source, range: range)) ?? "") : "",
+                    text: includeText ? ((try? utf16Slice(text, range: range)) ?? "") : "",
                     tokenType: info.tokenType,
                     uiKind: info.uiKind,
                     syntaxID: info.syntaxID
@@ -910,10 +834,9 @@ private enum EditorSpecTool {
             records = sourceEditorScannedClassificationTokens(
                 tokenProvider: tokenProvider,
                 buffer: buffer,
-                source: source,
+                text: text,
                 lineStarts: lineStarts,
-                includeText: includeText,
-                seenRanges: &seenRanges
+                includeText: includeText
             )
         }
 
@@ -923,11 +846,11 @@ private enum EditorSpecTool {
     private static func sourceEditorScannedClassificationTokens(
         tokenProvider: SourceEditorLanguageService,
         buffer: SourceEditorBuffer,
-        source: String,
+        text: NSString,
         lineStarts: [Int],
-        includeText: Bool,
-        seenRanges: inout Set<SnapshotRange>
+        includeText: Bool
     ) -> [XcodeClassificationTokenRecord] {
+        var seenRanges = Set<SnapshotRange>()
         var records: [XcodeClassificationTokenRecord] = []
         for line in 0..<buffer.lineCount {
             guard line < lineStarts.count else {
@@ -945,10 +868,10 @@ private enum EditorSpecTool {
                     let range = snapshotRange(
                         from: positionRange,
                         lineStarts: lineStarts,
-                        sourceUTF16Length: source.utf16.count
+                        sourceUTF16Length: text.length
                     ),
                     range.length > 0,
-                    seenRanges.contains(range) == false
+                    seenRanges.insert(range).inserted
                 else {
                     column += 1
                     continue
@@ -957,12 +880,11 @@ private enum EditorSpecTool {
                 let info = sourceEditorTokenInfo(token)
                 records.append(XcodeClassificationTokenRecord(
                     range: range,
-                    text: includeText ? ((try? utf16Slice(source, range: range)) ?? "") : "",
+                    text: includeText ? ((try? utf16Slice(text, range: range)) ?? "") : "",
                     tokenType: info.tokenType,
                     uiKind: info.uiKind,
                     syntaxID: info.syntaxID
                 ))
-                seenRanges.insert(range)
 
                 if positionRange.upperBound.line == line {
                     column = max(positionRange.upperBound.col, column + 1)
@@ -997,7 +919,7 @@ private enum EditorSpecTool {
         return SnapshotRange(location: location, length: end - location)
     }
 
-    private static func sourceEditorSwiftDataSource(options: Options, source: String) -> SourceEditorDataSource {
+    private static func sourceEditorSwiftDataSource(options: Options, source: String) throws -> SourceEditorDataSource {
         let baseLanguage = GenericLanguage(
             name: "Swift",
             identifier: "xcode.lang.swift",
@@ -1005,21 +927,7 @@ private enum EditorSpecTool {
             lineDataFactory: DefaultSourceEditorLineDataFactory(),
             editableRangeSnapshot: nil
         )
-        let language = SymbolCacheEditorLanguage(delegateLanguage: baseLanguage)
-        let symbolCacheComposite = sourceEditorSymbolCacheComposite(options: options)
-        let documentSettings = BasicSymbolCacheDocumentSettings(symbolCacheComposite: symbolCacheComposite)
-        let dataSourceWithSettings = SourceEditorDataSource(
-            name: URL(fileURLWithPath: options.filePath).lastPathComponent,
-            language: language,
-            usingMutableString: NSMutableString(string: source),
-            formattingOptions: SourceEditorFormattingOptions(),
-            documentSettings: documentSettings
-        )
-        if let languageService = dataSourceWithSettings.languageService as? SymbolCacheLanguageService {
-            languageService.symbolCacheComposite = symbolCacheComposite
-            languageService.documentSettingsChanged(options.filePath)
-        }
-        return dataSourceWithSettings
+        return try symbolCacheDataSource(language: baseLanguage, options: options, source: source)
     }
 
     private static func sourceEditorGenericDataSource(options: Options, source: String) throws -> SourceEditorDataSource {
@@ -1031,6 +939,9 @@ private enum EditorSpecTool {
             lineDataFactory: DefaultSourceEditorLineDataFactory(),
             editableRangeSnapshot: nil
         )
+        if options.language == .objectiveC {
+            return try symbolCacheDataSource(language: language, options: options, source: source)
+        }
         return SourceEditorDataSource(
             name: URL(fileURLWithPath: options.filePath).lastPathComponent,
             language: language,
@@ -1040,17 +951,13 @@ private enum EditorSpecTool {
         )
     }
 
-    private static func sourceEditorObjectiveCDataSource(options: Options, source: String) throws -> SourceEditorDataSource {
-        let languageIdentifier = try sourceEditorLanguageIdentifier(for: options.language)
-        let baseLanguage = SourceModelEditorLanguage(
-            name: options.language.displayName,
-            identifier: languageIdentifier,
-            languageService: SourceModelLanguageService.self,
-            lineDataFactory: DefaultSourceEditorLineDataFactory(),
-            editableRangeSnapshot: nil
-        )
+    private static func symbolCacheDataSource(
+        language baseLanguage: SourceEditorLanguage,
+        options: Options,
+        source: String
+    ) throws -> SourceEditorDataSource {
         let language = SymbolCacheEditorLanguage(delegateLanguage: baseLanguage)
-        let symbolCacheComposite = sourceEditorSymbolCacheComposite(options: options)
+        let symbolCacheComposite = try sourceEditorSymbolCacheComposite(options: options, source: source)
         let documentSettings = BasicSymbolCacheDocumentSettings(symbolCacheComposite: symbolCacheComposite)
         let dataSource = SourceEditorDataSource(
             name: URL(fileURLWithPath: options.filePath).lastPathComponent,
@@ -1091,7 +998,7 @@ private enum EditorSpecTool {
         }
     }
 
-    private static func sourceEditorSymbolCacheComposite(options: Options) -> ToolSymbolCacheComposite {
+    private static func sourceEditorSymbolCacheComposite(options: Options, source: String) throws -> ToolSymbolCacheComposite {
         let fileURL = URL(fileURLWithPath: options.filePath)
         let symbolCache = FileParsingSymbolCache.makeDefaultSymbolCache(
             name: "EditorSpecTool",
@@ -1100,9 +1007,34 @@ private enum EditorSpecTool {
         symbolCache.parse(fileURLs: [fileURL], canceled: { false }) { _ in }
         var providers: [SymbolCacheProvider] = [symbolCache.snapshot()]
         if options.semanticDepth == .sdk {
-            providers.append(contentsOf: sdkSymbolCacheProviders(options: options, fileSymbolCache: symbolCache))
+            providers.append(contentsOf: try sdkSymbolCacheProviders(options: options, source: source))
         }
         return ToolSymbolCacheComposite(providers: providers)
+    }
+
+    private static func makeSDKLoader(
+        sdkURL: URL,
+        toolchainModulesURL: URL?,
+        storage: SymbolCacheSDKStorage
+    ) throws -> SymbolCacheSDKLoader {
+        let type = try ABIRuntime.shared.resolveAndWait(
+            .swift(.type("SymbolCacheIndexing.SymbolCacheSDKLoader")),
+            in: .framework(named: "SymbolCacheIndexing"),
+            loading: .loadedOnly
+        )
+        do {
+            let initialize = try type.resolveAndWait(.swift(.initializer(
+                "init(sdkURL:toolchainModulesURL:manifestModulesURL:variantName:storage:onlyLoadFromCache:useRelativePaths:)",
+                as: ((URL, URL?, URL?, String?, SymbolCacheSDKStorage, Bool, Bool) -> SymbolCacheSDKLoader).self
+            )))
+            return try unsafe initialize.unsafeInvoke(sdkURL, toolchainModulesURL, nil, nil, storage, false, false)
+        } catch ABIResolutionError.declarationNotFound {
+            let initialize = try type.resolveAndWait(.swift(.initializer(
+                "init(sdkURL:toolchainModulesURL:variantName:storage:onlyLoadFromCache:useRelativePaths:)",
+                as: ((URL, URL?, String?, SymbolCacheSDKStorage, Bool, Bool) -> SymbolCacheSDKLoader).self
+            )))
+            return try unsafe initialize.unsafeInvoke(sdkURL, toolchainModulesURL, nil, storage, false, false)
+        }
     }
 
     // SymbolCacheIndexing exposes SDKSymbolCache's provider conformance in its
@@ -1111,61 +1043,36 @@ private enum EditorSpecTool {
     @_optimize(none)
     private static func sdkSymbolCacheProviders(
         options: Options,
-        fileSymbolCache: FileParsingSymbolCache
-    ) -> [SymbolCacheProvider] {
-        do {
-            let sdkURL = try macOSSDKURL()
-            let storage = SymbolCacheSDKStorage(
-                ioManager: SymbolCacheSDKIOManager(
-                    baseURL: sdkCacheBaseURL(),
-                    onlySerializeSwift: true
-                )
+        source: String
+    ) throws -> [SymbolCacheProvider] {
+        let sdkURL = try macOSSDKURL()
+        let storage = SymbolCacheSDKStorage(
+            ioManager: SymbolCacheSDKIOManager(
+                baseURL: sdkCacheBaseURL(),
+                onlySerializeSwift: true
             )
-            let toolchainModulesURL = swiftToolchainModulesURL(xcodePath: options.xcodePath)
-            // Each Xcode exports only one of these initializers; `Package.swift`
-            // sets the condition from the version of the Xcode it links against.
-            #if SYMBOL_CACHE_SDK_LOADER_TAKES_MANIFEST_MODULES
-            let loader = SymbolCacheSDKLoader(
-                sdkURL: sdkURL,
-                toolchainModulesURL: toolchainModulesURL,
-                manifestModulesURL: nil,
-                variantName: nil,
-                storage: storage,
-                onlyLoadFromCache: false,
-                useRelativePaths: false
-            )
-            #else
-            let loader = SymbolCacheSDKLoader(
-                sdkURL: sdkURL,
-                toolchainModulesURL: toolchainModulesURL,
-                variantName: nil,
-                storage: storage,
-                onlyLoadFromCache: false,
-                useRelativePaths: false
-            )
-            #endif
-            loader.addPlatformDeveloperSearchPaths(
-                developerDirectory: URL(fileURLWithPath: options.xcodePath)
-                    .appendingPathComponent("Contents/Developer", isDirectory: true)
-            )
+        )
+        let toolchainModulesURL = swiftToolchainModulesURL(xcodePath: options.xcodePath)
+        let loader = try makeSDKLoader(sdkURL: sdkURL, toolchainModulesURL: toolchainModulesURL, storage: storage)
+        loader.addPlatformDeveloperSearchPaths(
+            developerDirectory: URL(fileURLWithPath: options.xcodePath)
+                .appendingPathComponent("Contents/Developer", isDirectory: true)
+        )
 
-            var imports = Set((try? swiftImports(in: sourceText(options.filePath))) ?? [])
-            imports.insert("_Concurrency")
-            let loadTypes = [SymbolCacheSDKLoadType.stdLib]
-                + imports.sorted().map(SymbolCacheSDKLoadType.module)
-            var providers: [SymbolCacheProvider] = [loader.modulesSymbolCache]
-            for loadType in loadTypes {
-                switch loader.load(request: SDKLoadingRequest(type: loadType)) {
-                case let .success(response):
-                    providers.append(contentsOf: response.symbolCaches)
-                case .failure:
-                    continue
-                }
+        var imports = Set(swiftImports(in: source))
+        imports.insert("_Concurrency")
+        let loadTypes = [SymbolCacheSDKLoadType.stdLib]
+            + imports.sorted().map(SymbolCacheSDKLoadType.module)
+        var providers: [SymbolCacheProvider] = [loader.modulesSymbolCache]
+        for loadType in loadTypes {
+            switch loader.load(request: SDKLoadingRequest(type: loadType)) {
+            case let .success(response):
+                providers.append(contentsOf: response.symbolCaches)
+            case .failure:
+                continue
             }
-            return providers
-        } catch {
-            return []
         }
+        return providers
     }
 
     private static func macOSSDKURL() throws -> URL {
@@ -1436,6 +1343,7 @@ private enum EditorSpecTool {
             return []
         }
 
+        let text = source as NSString
         return items.compactMap { item in
             guard let rangeDictionary = item["range"] as? NSDictionary,
                   let location = rangeDictionary["location"] as? Int,
@@ -1450,7 +1358,7 @@ private enum EditorSpecTool {
             let range = SnapshotRange(location: location, length: length)
             return XcodeRenderedTokenRecord(
                 range: range,
-                text: item["text"] as? String ?? (try? utf16Slice(source, range: range)) ?? "",
+                text: item["text"] as? String ?? (try? utf16Slice(text, range: range)) ?? "",
                 syntaxID: normalizedSyntaxID(item["syntaxType"] as? String),
                 nodeType: item["nodeType"] as? Int,
                 tokenType: nil,
@@ -1461,133 +1369,23 @@ private enum EditorSpecTool {
     }
 
     private static func sortedBoundaries(
-        sourceTokens: [SourceModelTokenRecord],
-        editorTokens: [EditorTokenRecord]
+        _ reference: [some RangedToken],
+        _ editor: [some RangedToken],
+        sourceLength: Int? = nil
     ) -> [Int] {
         var boundaries = Set<Int>()
-        for token in sourceTokens {
+        if let sourceLength {
+            boundaries = [0, sourceLength]
+        }
+        for token in reference {
             boundaries.insert(token.range.location)
             boundaries.insert(token.range.upperBound)
         }
-        for token in editorTokens {
-            boundaries.insert(token.range.location)
-            boundaries.insert(token.range.upperBound)
-        }
-        return boundaries.sorted()
-    }
-
-    private static func sortedRenderedBoundaries(
-        sourceUTF16Length: Int,
-        xcodeTokens: [XcodeRenderedTokenRecord],
-        editorTokens: [EditorRenderedTokenRecord]
-    ) -> [Int] {
-        var boundaries: Set<Int> = [0, sourceUTF16Length]
-        for token in xcodeTokens {
-            boundaries.insert(token.range.location)
-            boundaries.insert(token.range.upperBound)
-        }
-        for token in editorTokens {
+        for token in editor {
             boundaries.insert(token.range.location)
             boundaries.insert(token.range.upperBound)
         }
         return boundaries.sorted()
-    }
-
-    private static func sortedClassificationBoundaries(
-        sourceUTF16Length: Int,
-        xcodeTokens: [XcodeClassificationTokenRecord],
-        editorTokens: [EditorTokenRecord]
-    ) -> [Int] {
-        var boundaries: Set<Int> = [0, sourceUTF16Length]
-        for token in xcodeTokens {
-            boundaries.insert(token.range.location)
-            boundaries.insert(token.range.upperBound)
-        }
-        for token in editorTokens {
-            boundaries.insert(token.range.location)
-            boundaries.insert(token.range.upperBound)
-        }
-        return boundaries.sorted()
-    }
-
-    private static func effectiveSourceModelToken(
-        in tokens: [SourceModelTokenRecord],
-        covering range: SnapshotRange
-    ) -> SourceModelTokenRecord? {
-        tokens
-            .filter { $0.range.contains(range) }
-            .min {
-                if $0.range.length != $1.range.length {
-                    return $0.range.length < $1.range.length
-                }
-                if $0.specificationIdentifier != $1.specificationIdentifier {
-                    return $0.specificationIdentifier < $1.specificationIdentifier
-                }
-                return $0.tokenName < $1.tokenName
-            }
-    }
-
-    private static func effectiveXcodeRenderedToken(
-        in tokens: [XcodeRenderedTokenRecord],
-        covering range: SnapshotRange
-    ) -> XcodeRenderedTokenRecord? {
-        tokens
-            .filter { $0.range.contains(range) }
-            .min {
-                if $0.range.length != $1.range.length {
-                    return $0.range.length < $1.range.length
-                }
-                return $0.syntaxID < $1.syntaxID
-            }
-    }
-
-    private static func effectiveXcodeClassificationToken(
-        in tokens: [XcodeClassificationTokenRecord],
-        covering range: SnapshotRange
-    ) -> XcodeClassificationTokenRecord? {
-        tokens
-            .filter { $0.range.contains(range) }
-            .min {
-                if $0.range.length != $1.range.length {
-                    return $0.range.length < $1.range.length
-                }
-                if $0.tokenType != $1.tokenType {
-                    return $0.tokenType < $1.tokenType
-                }
-                return $0.syntaxID < $1.syntaxID
-            }
-    }
-
-    private static func effectiveEditorToken(
-        in tokens: [EditorTokenRecord],
-        covering range: SnapshotRange
-    ) -> EditorTokenRecord? {
-        tokens.last { $0.range.contains(range) }
-    }
-
-    private static func effectiveEditorRenderedToken(
-        in tokens: [EditorRenderedTokenRecord],
-        covering range: SnapshotRange,
-        source: String,
-        language: SyntaxLanguage,
-        appearance: SyntaxEditorTheme.Appearance
-    ) -> EditorRenderedTokenRecord {
-        if let token = tokens.last(where: { $0.range.contains(range) }) {
-            return token
-        }
-        return EditorRenderedTokenRecord(
-            range: range,
-            text: (try? utf16Slice(source, range: range)) ?? "",
-            syntaxID: "plain",
-            language: language.identifier,
-            rawCaptureName: EditorSourceSyntax.Capture.rawCaptureName(syntaxID: .plain, language: language),
-            color: editorColorRecord(
-                syntaxID: "plain",
-                language: language,
-                fallbackLanguage: language,
-                appearance: appearance
-            )
-        )
     }
 
     private static func normalizedSyntaxID(_ value: String?) -> String {
@@ -1601,8 +1399,7 @@ private enum EditorSpecTool {
         return result.isEmpty ? "plain" : result
     }
 
-    private static func utf16LineStartOffsets(_ text: String) -> [Int] {
-        let nsText = text as NSString
+    private static func utf16LineStartOffsets(_ nsText: NSString) -> [Int] {
         var offsets = [0]
         for index in 0..<nsText.length where nsText.character(at: index) == 10 {
             offsets.append(index + 1)
@@ -1610,8 +1407,7 @@ private enum EditorSpecTool {
         return offsets
     }
 
-    private static func utf16Slice(_ text: String, range: SnapshotRange) throws -> String {
-        let nsText = text as NSString
+    private static func utf16Slice(_ nsText: NSString, range: SnapshotRange) throws -> String {
         guard range.location >= 0,
               range.length >= 0,
               range.upperBound <= nsText.length
@@ -1621,25 +1417,15 @@ private enum EditorSpecTool {
         return nsText.substring(with: NSRange(location: range.location, length: range.length))
     }
 
-    private static func sourceMetadata(
-        filePath: String,
-        language: SyntaxLanguage,
-        xcodePath: String,
-        xcodeThemeName: String,
-        appearance: String,
-        semanticDepth: SemanticDepth? = nil
-    ) -> [String: String] {
-        var metadata = [
-            "file": filePath,
-            "language": language.identifier,
-            "xcode": xcodePath,
-            "xcodeTheme": xcodeThemeName,
-            "appearance": appearance,
+    private static func sourceMetadata(_ options: Options) -> [String: String] {
+        [
+            "file": options.filePath,
+            "language": options.language.identifier,
+            "xcode": options.xcodePath,
+            "xcodeTheme": options.xcodeThemeName,
+            "appearance": options.appearanceName,
+            "semanticDepth": options.semanticDepth.rawValue,
         ]
-        if let semanticDepth {
-            metadata["semanticDepth"] = semanticDepth.rawValue
-        }
-        return metadata
     }
 
     private static func renderedColorRecord(from dictionary: NSDictionary) -> RenderedColorRecord? {
