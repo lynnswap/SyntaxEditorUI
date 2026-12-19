@@ -6,6 +6,9 @@ Choose the section for the version you are upgrading to. Older sections describe
 
 ## Unreleased
 
+Use a Swift 6.4 or later toolchain to build apps that depend on SyntaxEditorUI.
+The minimum OS versions are unchanged.
+
 Remove calls to `try await SyntaxEditorModel.prepare()`. Editors and comparisons
 use Swift Observation directly and start observing their models during initialization.
 If you pinned ObservationBridge solely for SyntaxEditorUI, remove that pin.

@@ -6,7 +6,7 @@ Includes syntax highlighting, find, undo, keyboard shortcuts, common code-editin
 
 ## Requirements
 
-- Swift 6.3+
+- Swift 6.4+
 - iOS 18.4+, Mac Catalyst 18.4+, or visionOS 2.4+
 - macOS 15.4+ on Apple silicon
 
