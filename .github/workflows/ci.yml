@@ -61,9 +61,6 @@ jobs:
       - name: Test Simulator helper
         run: python3 -m unittest discover -s .github/scripts -p 'test_simulator.py'
 
-      - name: Start an iPhone 17 on the latest iOS 26.x runtime
-        run: python3 .github/scripts/simulator.py prepare
-
       - name: Build iOS tests
         run: |
           xcodebuild build-for-testing \
@@ -72,11 +69,14 @@ jobs:
             -testPlan SyntaxEditorUITests \
             -only-testing:SyntaxEditorCorePlatformTests \
             -only-testing:SyntaxEditorUITests \
-            -destination "${DESTINATION}" \
+            -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "${RUNNER_TEMP}/CI-DerivedData" \
             -enableCodeCoverage NO \
             -parallel-testing-enabled NO \
             -maximum-concurrent-test-simulator-destinations 1
+
+      - name: Start an iPhone 17 on the latest iOS 26.x runtime
+        run: python3 .github/scripts/simulator.py prepare
 
       - name: Wait for the test Simulator
         run: python3 .github/scripts/simulator.py wait
