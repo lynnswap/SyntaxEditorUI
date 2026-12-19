@@ -23,15 +23,6 @@ let xcodeContentsPath: String = {
 /// Holds the private frameworks `EditorSpecTool` links against.
 let xcodeSharedFrameworksPath = "\(xcodeContentsPath)/SharedFrameworks"
 
-/// Compilation conditions for private API that differs between Xcode versions.
-/// Xcode 27 added a `manifestModulesURL` parameter to `SymbolCacheSDKLoader.init`.
-let editorSpecToolXcodeConditions: [SwiftSetting] = {
-    let versionInfo = NSDictionary(contentsOfFile: "\(xcodeContentsPath)/version.plist")
-    let version = versionInfo?["CFBundleShortVersionString"] as? String
-    let majorVersion = version?.split(separator: ".").first.flatMap { Int($0) } ?? 0
-    return majorVersion >= 27 ? [.define("SYMBOL_CACHE_SDK_LOADER_TAKES_MANIFEST_MODULES")] : []
-}()
-
 let syntaxEditorSwiftSettings: [SwiftSetting] = [
     .swiftLanguageMode(.v6),
     .defaultIsolation(nil),
@@ -53,6 +44,7 @@ let package = Package(
         ),
     ],
     dependencies: [
+        .package(url: "https://github.com/lynnswap/ABIBridge.git", exact: "0.21.0"),
         .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter", exact: "0.10.0"),
         .package(url: "https://github.com/RubixDev/tree-sitter-asm", exact: "0.24.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-css", exact: "0.23.2"),
@@ -86,6 +78,7 @@ let package = Package(
         .executableTarget(
             name: "EditorSpecTool",
             dependencies: [
+                .product(name: "ABIBridge", package: "ABIBridge", condition: .when(platforms: [.macOS])),
                 "SourceModelBridge",
                 "SyntaxEditorCore",
             ],
@@ -98,7 +91,7 @@ let package = Package(
                     "-I", "\(Context.packageDirectory)/Tools/EditorSpecSnapshot/PrivateInterfaces",
                     "-F", xcodeSharedFrameworksPath,
                 ], .when(platforms: [.macOS])),
-            ] + editorSpecToolXcodeConditions,
+            ],
             linkerSettings: [
                 .unsafeFlags([
                     "-F", xcodeSharedFrameworksPath,

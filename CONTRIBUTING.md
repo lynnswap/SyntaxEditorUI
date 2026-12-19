@@ -4,7 +4,9 @@ Use this guide to run package checks, preview changes in Mini, and build the doc
 
 ## Requirements
 
-Use Swift 6.3 or later and Xcode with the SDKs needed for the platform you are checking.
+Use Swift 6.4 or later to build and test this checkout, including the macOS
+`EditorSpecTool` and its ABIBridge dependency. The SyntaxEditorUI library
+supports Swift 6.3 or later.
 
 ## Tests
 

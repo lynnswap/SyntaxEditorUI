@@ -51,7 +51,7 @@ classification, while theme code only resolves known editor syntax families.
 
 ## Compare Swift and CSS highlighting with Xcode
 
-`EditorSpecTool` is a SwiftPM executable that uses `SyntaxEditorCore` for editor
+`EditorSpecTool` requires Swift 6.4 or later. It uses `SyntaxEditorCore` for editor
 tokens and Xcode-installed tooling for reference tokens. It is the mechanical
 verification path for syntax-color alignment; do not use screenshots or manual
 eyeballing as the oracle.
@@ -103,9 +103,14 @@ files. It intentionally stays in this local tool and does not expose private
 framework details through package runtime APIs. The tool-only Swift interfaces
 under `PrivateInterfaces/` were derived from the installed Xcode frameworks
 with `MachOSwiftSection`; regenerate them if the local Xcode build changes the
-private ABI enough to break compilation. They cover Xcode 26 and Xcode 27.
-Where the two differ, the interface declares both forms and `Package.swift`
-sets a compilation condition from the version of the selected Xcode.
+private ABI enough to break compilation.
+
+With `--semantic-depth sdk`, the tool uses ABIBridge to look up the
+`SymbolCacheSDKLoader` initializer in the loaded `SymbolCacheIndexing`
+framework. It tries the form with `manifestModulesURL` first and uses the
+shorter form only if the first declaration is absent. If the loader cannot
+be initialized, the command reports the error. The default `current-file`
+mode skips SDK loading. Both modes call the token provider directly.
 
 CSS uses the same `SourceEditorDataSource` probe shape, backed by
 `SourceModelSupport.SourceModelLanguageService` instead of SymbolCache. Use it
